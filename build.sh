@@ -11,7 +11,12 @@ APP="build/NotesCal.app"
 #   export CODESIGN_IDENTITY="Apple Distribution: Your Name (TEAMID)"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
-swift build -c release
+# With only the Command Line Tools (no full Xcode), SwiftPM passes two library search
+# paths that don't exist and the linker warns about them. They're harmless, so hide just
+# those two lines; every other warning and error still shows, and a failed build still fails.
+swift build -c release 2>&1 | {
+    grep -v -E "ld: warning: search path '/Library/Developer/CommandLineTools/Developer/(usr/lib|Library/Frameworks)' not found" || true
+}
 BIN="$(swift build -c release --show-bin-path)/NotesCal"
 
 rm -rf "$APP"
