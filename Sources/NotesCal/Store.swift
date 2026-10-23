@@ -233,24 +233,19 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Every note regardless of date, grouped by folder (the "no certain date" view).
-    var folderSections: [FolderSection] {
-        let visible = notes.filter {
-            (folderSelection == allFoldersTag || $0.container == folderSelection)
-                && matchesSearch($0)
-                && !(hideCompleted && isNoteCompleted($0))
-        }
-        let grouped = Dictionary(grouping: visible, by: \.container)
-        return grouped.keys
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { name in
-                let sorted = grouped[name]!.sorted { a, b in
-                    switch noteSort {
-                    case .recent: return a.date > b.date
-                    case .title: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
-                    }
+    /// Every note regardless of date (flat list; folder filter still applies from the sidebar).
+    var allNotesItems: [TimelineItem] {
+        notes
+            .filter {
+                (folderSelection == allFoldersTag || $0.container == folderSelection)
+                    && matchesSearch($0)
+                    && !(hideCompleted && isNoteCompleted($0))
+            }
+            .sorted { a, b in
+                switch noteSort {
+                case .recent: return a.date > b.date
+                case .title: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
                 }
-                return FolderSection(name: name, items: sorted)
             }
     }
 

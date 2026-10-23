@@ -51,20 +51,14 @@ struct AllNotesList: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        let sections = store.folderSections
+        let items = store.allNotesItems
         List(selection: $store.selection) {
-            ForEach(sections) { section in
-                Section {
-                    ForEach(section.items) { item in
-                        RowView(item: item, showsDate: true).tag(item.id)
-                    }
-                } header: {
-                    Text("\(section.name) · \(section.items.count)")
-                }
+            ForEach(items) { item in
+                RowView(item: item, showsDate: true).tag(item.id)
             }
         }
         .overlay {
-            if sections.isEmpty {
+            if items.isEmpty {
                 if store.search.isEmpty {
                     ContentUnavailableView(
                         "No notes",
@@ -91,7 +85,7 @@ struct RowView: View {
 
     private var subtitle: String {
         if showsDate {
-            return "Edited " + item.date.formatted(.relative(presentation: .named))
+            return item.container + " · Edited " + item.date.formatted(.relative(presentation: .named))
         }
         switch item.kind {
         case .event:
