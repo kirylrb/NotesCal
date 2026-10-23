@@ -32,12 +32,6 @@ struct SourceInfo: Identifiable, Hashable {
     var id: String { key }
 }
 
-struct FolderSection: Identifiable {
-    let name: String
-    var items: [TimelineItem]
-    var id: String { name }
-}
-
 struct DaySection: Identifiable {
     let day: Date
     var items: [TimelineItem]

@@ -32,13 +32,20 @@ struct SidebarView: View {
                 IssueView(text: issue, pane: "Privacy_Automation")
             }
 
-            if store.scope.showsTimeline {
+            if store.scope.showsMixedList {
                 // All + Timeline: calendars and note folders as visibility filters.
                 Section("Calendars") {
                     ForEach(store.calendarSources) { SourceToggle(source: $0) }
                 }
                 Section("Notes") {
+                    if store.scope == .timeline {
+                        Toggle("All notes", isOn: Binding(
+                            get: { !store.hideNotesInTimeline },
+                            set: { store.hideNotesInTimeline = !$0 }
+                        ))
+                    }
                     ForEach(store.noteSources) { SourceToggle(source: $0) }
+                        .disabled(store.scope == .timeline && store.hideNotesInTimeline)
                 }
             } else {
                 // Notes: folders as a folder browser (pick one or all).

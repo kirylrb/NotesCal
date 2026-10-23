@@ -4,16 +4,12 @@ import EventKit
 
 @MainActor
 final class Store: ObservableObject {
-    enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", events = "Events", notes = "Notes"
-        var id: String { rawValue }
-    }
-
     enum Range: String, CaseIterable, Identifiable {
         case today = "Today"
         case week = "±1 week"
         case month = "±1 month"
         case year = "±1 year"
+        case allTime = "All time"
         case past30 = "Past 30 days"
         case upcoming30 = "Next 30 days"
         case pastYear = "Past year"
@@ -21,15 +17,14 @@ final class Store: ObservableObject {
         case upcomingYear = "Next year"
         var id: String { rawValue }
 
-        /// Fixed day offsets from today. `nil` means the range is calendar-year based
-        /// and is computed in `window` instead.
+        /// Fixed day offsets from today. `nil` means calendar-year or unbounded (All time).
         var daysBack: Int? {
             switch self {
             case .today, .upcoming30, .upcomingYear: return 0
             case .week: return 7
             case .month, .past30: return 30
             case .year, .pastYear: return 365
-            case .thisYear: return nil
+            case .thisYear, .allTime: return nil
             }
         }
         var daysForward: Int? {
@@ -38,42 +33,32 @@ final class Store: ObservableObject {
             case .week: return 7
             case .month, .upcoming30: return 30
             case .year, .upcomingYear: return 365
-            case .thisYear: return nil
+            case .thisYear, .allTime: return nil
             }
         }
     }
 
     enum Scope: String, CaseIterable, Identifiable {
-        case all = "All"
         case timeline = "Timeline"
         case notes = "Notes"
         var id: String { rawValue }
 
-        /// Window / navigation title for this scope.
         var windowTitle: String {
             switch self {
-            case .all: return "Notes + Calendar"
             case .timeline: return "Timeline"
             case .notes: return "Notes"
             }
         }
 
-        /// Emoji used when sidebar view icons are enabled.
         var emoji: String {
             switch self {
-            case .all: return "📋"
-            case .timeline: return "🗓️"  // spiral calendar
+            case .timeline: return "🗓️"
             case .notes: return "📝"
             }
         }
 
-        /// Day-grouped timeline (events + notes) vs notes-only browser.
-        var showsTimeline: Bool {
-            switch self {
-            case .all, .timeline: return true
-            case .notes: return false
-            }
-        }
+        /// Timeline shows calendars + notes; Notes is the folder browser.
+        var showsMixedList: Bool { self == .timeline }
 
         func label(showIcon: Bool) -> String {
             showIcon ? "\(emoji) \(rawValue)" : rawValue
@@ -91,7 +76,6 @@ final class Store: ObservableObject {
     @Published var calendarSources: [SourceInfo] = []
     @Published var selection: String?
     @Published var search = ""
-    @Published var filter: Filter = .all
     /// Timeline = day-by-day events + notes. All notes = every note, ignoring dates.
     @Published var scope: Scope = .timeline {
         didSet { if oldValue != scope { selection = nil } }
@@ -133,6 +117,10 @@ final class Store: ObservableObject {
     @Published var hideCompleted = true {
         didSet { UserDefaults.standard.set(hideCompleted, forKey: Self.hideCompletedKey) }
     }
+    /// Timeline only: hide all notes from the day list.
+    @Published var hideNotesInTimeline = false {
+        didSet { UserDefaults.standard.set(hideNotesInTimeline, forKey: Self.hideNotesInTimelineKey) }
+    }
     @Published var eventBeingEdited: TimelineItem?
     @Published var noteBeingEdited: TimelineItem?
     @Published var showingNewEvent = false
@@ -147,6 +135,7 @@ final class Store: ObservableObject {
 
     private static let completedKey = "NotesCal.completedNoteIDs"
     private static let hideCompletedKey = "NotesCal.hideCompleted"
+    private static let hideNotesInTimelineKey = "NotesCal.hideNotesInTimeline"
     private static let prioritiesKey = "NotesCal.notePriorities"
 
     init() {
@@ -155,6 +144,9 @@ final class Store: ObservableObject {
         }
         if UserDefaults.standard.object(forKey: Self.hideCompletedKey) != nil {
             hideCompleted = UserDefaults.standard.bool(forKey: Self.hideCompletedKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.hideNotesInTimelineKey) != nil {
+            hideNotesInTimeline = UserDefaults.standard.bool(forKey: Self.hideNotesInTimelineKey)
         }
         if let saved = UserDefaults.standard.dictionary(forKey: Self.prioritiesKey) as? [String: Int] {
             notePriorities = saved
@@ -167,6 +159,12 @@ final class Store: ObservableObject {
         }
     }
 
+    deinit {
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
     // MARK: - Loading
 
     var window: (start: Date, end: Date) {
@@ -176,6 +174,12 @@ final class Store: ObservableObject {
             let year = cal.component(.year, from: today)
             let start = cal.date(from: DateComponents(year: year, month: 1, day: 1))!
             let end = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!
+            return (start, end)
+        }
+        if range == .allTime {
+            // Wide EventKit window (avoids unbounded queries).
+            let start = cal.date(byAdding: .year, value: -40, to: today)!
+            let end = cal.date(byAdding: .year, value: 10, to: today)!
             return (start, end)
         }
         let start = cal.date(byAdding: .day, value: -(range.daysBack ?? 0), to: today)!
@@ -241,54 +245,66 @@ final class Store: ObservableObject {
             .contains { $0.localizedCaseInsensitiveContains(q) }
     }
 
-    /// Events (by start time) and notes (by last-modified time) interleaved per day.
-    /// Used by All and Timeline scopes (calendar + note folder filters apply).
+    /// Visible events for the current range/filters (shared by All + Timeline).
+    private var visibleEvents: [TimelineItem] {
+        events.filter { !hidden.contains("cal:" + $0.container) }
+    }
+
+    /// Visible notes in the date window (respects folder filters, completed, Timeline hide).
+    private func visibleNotes(inRange: Bool, respectTimelineHide: Bool) -> [TimelineItem] {
+        if respectTimelineHide, scope == .timeline, hideNotesInTimeline {
+            return []
+        }
+        let w = window
+        return notes.filter { note in
+            if inRange {
+                guard note.date >= w.start && note.date < w.end else { return false }
+            }
+            if hidden.contains("folder:" + note.container) { return false }
+            if hideCompleted && isNoteCompleted(note) { return false }
+            return true
+        }
+    }
+
+    /// Mixed events + notes after search (All / Timeline data source).
+    private var mixedVisibleItems: [TimelineItem] {
+        (visibleEvents + visibleNotes(inRange: true, respectTimelineHide: true))
+            .filter { matchesSearch($0) }
+    }
+
+    /// Sort: note priority first among notes, all-day first, then by date.
+    private func compareForTimeline(_ a: TimelineItem, _ b: TimelineItem, newestFirst: Bool) -> Bool {
+        if a.kind == .note && b.kind == .note {
+            let pa = notePriority(for: a).rawValue
+            let pb = notePriority(for: b).rawValue
+            if pa != pb { return pa < pb }
+        }
+        if a.isAllDay != b.isAllDay { return a.isAllDay }
+        if newestFirst {
+            return a.date > b.date
+        }
+        return a.date < b.date
+    }
+
+    /// Day-grouped list for Timeline.
     var sections: [DaySection] {
         let cal = Calendar.current
         let w = window
-        var items: [TimelineItem] = []
+        var grouped = Dictionary(grouping: mixedVisibleItems) { cal.startOfDay(for: $0.date) }
 
-        items += events.filter { !hidden.contains("cal:" + $0.container) }
-
-        // Notes use last-edit date against the selected range (All and Timeline).
-        items += notes.filter {
-            $0.date >= w.start && $0.date < w.end
-                && !hidden.contains("folder:" + $0.container)
-                && !(hideCompleted && isNoteCompleted($0))
-        }
-        items = items.filter { matchesSearch($0) }
-
-        var grouped = Dictionary(grouping: items) { cal.startOfDay(for: $0.date) }
-
-        // Always show today (even if empty) so there is something to anchor on.
         let today = cal.startOfDay(for: Date())
         if search.isEmpty, grouped[today] == nil, today >= w.start, today < w.end {
             grouped[today] = []
         }
 
         return grouped.keys.sorted().map { day in
-            let sorted = grouped[day]!.sorted { a, b in
-                // Notes on the same day: priority (Do first → Avoid), then time.
-                if a.kind == .note && b.kind == .note {
-                    let pa = notePriority(for: a).rawValue
-                    let pb = notePriority(for: b).rawValue
-                    if pa != pb { return pa < pb }
-                    return a.date < b.date
-                }
-                // Notes before events when both share a day? Keep events by time, notes by priority within notes.
-                if a.kind != b.kind {
-                    // Interleave by time still, but priority only among notes.
-                    if a.isAllDay != b.isAllDay { return a.isAllDay }
-                    return a.date < b.date
-                }
-                if a.isAllDay != b.isAllDay { return a.isAllDay }
-                return a.date < b.date
-            }
+            let sorted = grouped[day]!.sorted { compareForTimeline($0, $1, newestFirst: false) }
             return DaySection(day: day, items: sorted)
         }
     }
 
-    /// Every note regardless of date (flat list; folder filter still applies from the sidebar).
+
+    /// Notes browser (folder selection, no date window).
     var allNotesItems: [TimelineItem] {
         notes
             .filter {

@@ -58,17 +58,13 @@ struct AllNotesList: View {
             }
         }
         .overlay {
-            if items.isEmpty {
-                if store.search.isEmpty {
-                    ContentUnavailableView(
-                        "No notes",
-                        systemImage: "note.text",
-                        description: Text("Notes from the selected folders will appear here.")
-                    )
-                } else {
-                    ContentUnavailableView.search(text: store.search)
-                }
-            }
+            ListEmptyOverlay(
+                isEmpty: items.isEmpty,
+                search: store.search,
+                title: "No notes",
+                systemImage: "note.text",
+                emptyDescription: "Notes from the selected folders will appear here."
+            )
         }
     }
 }

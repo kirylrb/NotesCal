@@ -10,12 +10,12 @@ struct FocusTimerSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Icons for All, Timeline, and Notes", isOn: $store.showViewIcons)
+                Toggle("Icons for Timeline and Notes", isOn: $store.showViewIcons)
                 Toggle("Hide completed notes", isOn: $store.hideCompleted)
             } header: {
                 Text("Sidebar & lists")
             } footer: {
-                Text("Icons: 📋 All, 🗓️ Timeline, 📝 Notes. Hide completed filters notes marked done in the lists.")
+                Text("Icons: 🗓️ Timeline, 📝 Notes. Hide completed filters notes marked done in the lists.")
             }
 
             Section {

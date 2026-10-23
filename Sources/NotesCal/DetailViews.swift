@@ -124,13 +124,6 @@ struct NoteDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 Label(item.container, systemImage: "folder").foregroundStyle(.secondary)
                 Text(item.title).font(.largeTitle.bold())
-                Label {
-                    Text(store.notePriority(for: item).title)
-                } icon: {
-                    Image(systemName: "circle.fill")
-                        .foregroundStyle(store.notePriority(for: item).color)
-                }
-                .font(.subheadline)
                 Label(
                     "Edited " + item.date.formatted(date: .abbreviated, time: .shortened),
                     systemImage: "pencil"
@@ -169,6 +162,35 @@ struct NoteDetail: View {
                         )
                     }
                     .buttonStyle(.glass)
+
+                    Menu {
+                        ForEach(NotePriority.allCases) { p in
+                            Button {
+                                store.setNotePriority(p, for: item)
+                            } label: {
+                                HStack {
+                                    Circle()
+                                        .fill(p.color)
+                                        .frame(width: 10, height: 10)
+                                    Text(p.title)
+                                    if store.notePriority(for: item) == p {
+                                        Spacer()
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(store.notePriority(for: item).color)
+                                .frame(width: 10, height: 10)
+                            Text(store.notePriority(for: item).title)
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .help("Priority")
+
                     Button("Edit") { store.noteBeingEdited = item }
                         .buttonStyle(.glass)
                     Button("Open in Notes") { store.openInNotes(item) }

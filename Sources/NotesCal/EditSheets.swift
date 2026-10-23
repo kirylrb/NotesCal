@@ -33,9 +33,9 @@ final class EditEventModel: ObservableObject {
         do {
             try await store.updateEvent(
                 item,
-                title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "(No title)" : title,
-                location: location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : location,
-                notes: notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes,
+                title: title.trimmed.isEmpty ? "(No title)" : title.trimmed,
+                location: location.nilIfBlank,
+                notes: notes.nilIfBlank,
                 start: start,
                 end: end < start ? start.addingTimeInterval(3600) : end,
                 isAllDay: isAllDay
@@ -84,18 +84,11 @@ struct EditEventSheet: View {
                 }
             }
             .formStyle(.grouped)
-            HStack {
-                Button("Cancel") { store.eventBeingEdited = nil }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save") {
-                    Task { await model.save(using: store) }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.busy)
-                .buttonStyle(.glassProminent)
-            }
-            .padding()
+            SheetActionBar(busy: model.busy, saveEnabled: true, onCancel: {
+                store.eventBeingEdited = nil
+            }, onSave: {
+                Task { await model.save(using: store) }
+            })
         }
         .frame(minWidth: 420, minHeight: 380)
     }
@@ -107,7 +100,6 @@ struct EditEventSheet: View {
 final class EditNoteModel: ObservableObject {
     @Published var title: String
     @Published var body: String
-    @Published var priority: NotePriority
     @Published var status: String?
     @Published var isError = false
     @Published var busy = false
@@ -119,13 +111,11 @@ final class EditNoteModel: ObservableObject {
         self.item = item
         title = item.title
         body = ""
-        priority = .schedule
     }
 
     func load(using store: Store) async {
         loading = true
         defer { loading = false }
-        priority = store.notePriority(for: item)
         do {
             body = try await store.noteBody(for: item)
         } catch {
@@ -138,9 +128,8 @@ final class EditNoteModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let t = title.trimmed
             try await store.updateNote(item, title: t.isEmpty ? "Untitled note" : t, body: body)
-            store.setNotePriority(priority, for: item)
             store.noteBeingEdited = nil
         } catch {
             status = error.localizedDescription
@@ -165,18 +154,6 @@ struct EditNoteSheet: View {
                         .font(.title2)
                         .lineLimit(1...3)
                 }
-                Section("Priority") {
-                    Picker("Priority", selection: $model.priority) {
-                        ForEach(NotePriority.allCases) { p in
-                            HStack {
-                                Circle().fill(p.color).frame(width: 8, height: 8)
-                                Text(p.title)
-                            }
-                            .tag(p)
-                        }
-                    }
-                    .pickerStyle(.radioGroup)
-                }
                 Section {
                     if model.loading {
                         ProgressView()
@@ -197,18 +174,11 @@ struct EditNoteSheet: View {
                 }
             }
             .formStyle(.grouped)
-            HStack {
-                Button("Cancel") { store.noteBeingEdited = nil }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save") {
-                    Task { await model.save(using: store) }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.busy || model.loading)
-                .buttonStyle(.glassProminent)
-            }
-            .padding()
+            SheetActionBar(busy: model.busy, saveEnabled: !model.loading, onCancel: {
+                store.noteBeingEdited = nil
+            }, onSave: {
+                Task { await model.save(using: store) }
+            })
         }
         .frame(minWidth: 420, minHeight: 420)
         .task { await model.load(using: store) }
@@ -249,11 +219,11 @@ final class NewEventModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let t = title.trimmed
             try await store.createEvent(
                 title: t.isEmpty ? "(No title)" : t,
-                location: location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : location,
-                notes: notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes,
+                location: location.nilIfBlank,
+                notes: notes.nilIfBlank,
                 start: start,
                 end: end < start ? start.addingTimeInterval(3600) : end,
                 isAllDay: isAllDay,
@@ -336,7 +306,7 @@ final class NewNoteModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let t = title.trimmed
             try await store.createBlankNote(
                 title: t.isEmpty ? "Untitled note" : t,
                 body: body

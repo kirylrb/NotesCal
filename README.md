@@ -81,6 +81,6 @@ This project is prepared for **direct distribution** while keeping full Notes fu
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
 | Services | `CalendarService.swift`, `NotesService.swift` |
 | Models | `Models.swift` |
-| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `EditSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift` |
+| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `EditSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
 
 **Text size:** ⌘+ / ⌘- / ⌘0 (View menu). Applies to note bodies, event notes, and list titles.

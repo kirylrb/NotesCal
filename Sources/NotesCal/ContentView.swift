@@ -12,9 +12,10 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } content: {
             Group {
-                if store.scope.showsTimeline {
+                switch store.scope {
+                case .timeline:
                     TimelineList()
-                } else {
+                case .notes:
                     AllNotesList()
                 }
             }
@@ -25,11 +26,11 @@ struct ContentView: View {
         .navigationTitle(store.scope.windowTitle)
         .searchable(
             text: $store.search,
-            prompt: store.scope.showsTimeline ? "Search events and notes" : "Search notes"
+            prompt: store.scope.showsMixedList ? "Search events and notes" : "Search notes"
         )
         .toolbar {
             ToolbarItemGroup {
-                if store.scope.showsTimeline {
+                if store.scope.showsMixedList {
                     Picker("Range", selection: $store.range) {
                         ForEach(Store.Range.allCases) { Text($0.rawValue).tag($0) }
                     }
