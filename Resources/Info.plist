@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.example.NotesCal</string>
+    <key>CFBundleName</key>
+    <string>NotesCal</string>
+    <key>CFBundleDisplayName</key>
+    <string>Notes + Calendar</string>
+    <key>CFBundleExecutable</key>
+    <string>NotesCal</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>27.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticTermination</key>
+    <true/>
+    <key>NSSupportsSuddenTermination</key>
+    <true/>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
+
+    <!-- Full calendar access: timeline + create / edit / delete events (EventKit). -->
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>NotesCal needs full access to your calendars to show events in the timeline and to create, edit, and delete events you manage in the app. Calendar data stays on your Mac and is not sent to any server.</string>
+
+    <!-- Fallback on older systems that still look for the legacy key. -->
+    <key>NSCalendarsUsageDescription</key>
+    <string>NotesCal needs access to your calendars to show events alongside your notes and to create, edit, and delete events you manage in the app.</string>
+
+    <!-- Automation / Apple events to Notes.app -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>NotesCal uses the Notes app to list, open, create, edit, and delete notes so they appear next to your calendar. Note content stays on your Mac and is not sent to any server.</string>
+</dict>
+</plist>

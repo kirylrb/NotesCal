@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Required for Mac App Store; also recommended for notarized Developer ID builds. -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+
+    <!-- EventKit: read / create / edit / delete calendar events -->
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
+
+    <!-- User-granted Automation permission for Apple events -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+
+    <!--
+      Allow Apple events specifically to Notes.app (read/create/edit/delete notes).
+      Required when App Sandbox is on. Acceptable for Developer ID distribution;
+      Mac App Store review often rejects temporary exceptions for system Notes —
+      see README “Distribution”.
+    -->
+    <key>com.apple.security.temporary-exception.apple-events</key>
+    <array>
+        <string>com.apple.Notes</string>
+    </array>
+</dict>
+</plist>
