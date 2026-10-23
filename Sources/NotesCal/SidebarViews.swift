@@ -14,23 +14,15 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        List(selection: folderBinding) {
+        List(selection: store.scope == .notes ? folderBinding : .constant(nil)) {
             Section("View") {
                 Picker("View", selection: $store.scope) {
-                    ForEach(Store.Scope.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(Store.Scope.allCases) { scope in
+                        Text(scope.label(showIcon: store.showViewIcons)).tag(scope)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-            }
-
-            if store.scope == .timeline {
-                Section("Show") {
-                    Picker("Show", selection: $store.filter) {
-                        ForEach(Store.Filter.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
             }
 
             if let issue = store.calendarIssue {
@@ -40,30 +32,18 @@ struct SidebarView: View {
                 IssueView(text: issue, pane: "Privacy_Automation")
             }
 
-            Section("Todos") {
-                Toggle("Hide completed notes", isOn: $store.hideCompleted)
-                if !store.completedNoteIDs.isEmpty {
-                    Text("\(store.completedNoteIDs.count) marked done")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if store.scope == .timeline {
+            if store.scope.showsTimeline {
+                // All + Timeline: calendars and note folders as visibility filters.
                 Section("Calendars") {
                     ForEach(store.calendarSources) { SourceToggle(source: $0) }
                 }
-            }
-            switch store.scope {
-            case .timeline:
-                // Timeline: folders are show/hide filters.
-                Section("Note folders") {
+                Section("Notes") {
                     ForEach(store.noteSources) { SourceToggle(source: $0) }
                 }
-            case .allNotes:
-                // All notes: pick one folder to look at.
+            } else {
+                // Notes: folders as a folder browser (pick one or all).
                 Section("Folders") {
-                    Label("All notes", systemImage: "tray.full")
+                    Text(store.showViewIcons ? "📋 All folders" : "All folders")
                         .badge(store.notes.filter { !(store.hideCompleted && store.isNoteCompleted($0)) }.count)
                         .tag(allFoldersTag)
                     ForEach(store.noteSources) { source in
@@ -88,8 +68,10 @@ struct SourceToggle: View {
     var body: some View {
         Toggle(isOn: store.visibility(for: source.key)) {
             HStack(spacing: 6) {
-                Circle().fill(source.color).frame(width: 9, height: 9)
-                Text(source.name).lineLimit(1)
+                Circle()
+                    .fill(source.color)
+                    .frame(width: 8, height: 8)
+                Text(source.name)
             }
         }
     }
@@ -100,18 +82,17 @@ struct IssueView: View {
     let pane: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(text, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(.orange)
-            Button("Open Privacy Settings") {
+        Section {
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open System Settings") {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
                     NSWorkspace.shared.open(url)
                 }
             }
-            .buttonStyle(.glass)
+            .font(.caption)
         }
-        .padding(.vertical, 4)
     }
 }
-

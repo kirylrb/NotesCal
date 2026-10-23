@@ -105,11 +105,13 @@ struct RowView: View {
     var body: some View {
         HStack(spacing: 10) {
             if item.kind == .note {
+                let priority = store.notePriority(for: item)
                 Button {
                     store.toggleNoteCompleted(item)
                 } label: {
                     Image(systemName: isCompletedNote ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isCompletedNote ? .green : item.color)
+                        .foregroundStyle(isCompletedNote ? Color.secondary : priority.color)
+                        .help(priority.title)
                 }
                 .buttonStyle(.plain)
                 .frame(width: 22)

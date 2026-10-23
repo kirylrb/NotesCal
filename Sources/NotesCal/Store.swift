@@ -44,9 +44,40 @@ final class Store: ObservableObject {
     }
 
     enum Scope: String, CaseIterable, Identifiable {
+        case all = "All"
         case timeline = "Timeline"
-        case allNotes = "All notes"
+        case notes = "Notes"
         var id: String { rawValue }
+
+        /// Window / navigation title for this scope.
+        var windowTitle: String {
+            switch self {
+            case .all: return "Notes + Calendar"
+            case .timeline: return "Timeline"
+            case .notes: return "Notes"
+            }
+        }
+
+        /// Emoji used when sidebar view icons are enabled.
+        var emoji: String {
+            switch self {
+            case .all: return "📋"
+            case .timeline: return "🗓️"  // spiral calendar
+            case .notes: return "📝"
+            }
+        }
+
+        /// Day-grouped timeline (events + notes) vs notes-only browser.
+        var showsTimeline: Bool {
+            switch self {
+            case .all, .timeline: return true
+            case .notes: return false
+            }
+        }
+
+        func label(showIcon: Bool) -> String {
+            showIcon ? "\(emoji) \(rawValue)" : rawValue
+        }
     }
 
     enum NoteSort: String, CaseIterable, Identifiable {
@@ -66,6 +97,10 @@ final class Store: ObservableObject {
         didSet { if oldValue != scope { selection = nil } }
     }
     @Published var noteSort: NoteSort = .recent
+    /// Show emoji icons next to Timeline / All notes in the sidebar.
+    @Published var showViewIcons: Bool = UserDefaults.standard.object(forKey: "NotesCal.showViewIcons") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showViewIcons, forKey: "NotesCal.showViewIcons") }
+    }
     /// All notes view: the folder picked in the sidebar (allFoldersTag = every folder).
     @Published var folderSelection: String = allFoldersTag {
         didSet {
@@ -76,7 +111,7 @@ final class Store: ObservableObject {
             }
         }
     }
-    @Published var range: Range = .week {
+    @Published var range: Range = .month {
         didSet {
             if oldValue != range { Task { await loadEvents() } }
         }
@@ -89,6 +124,10 @@ final class Store: ObservableObject {
     /// Note sourceIDs the user marked done (local todo state, not in Notes.app).
     @Published var completedNoteIDs: Set<String> = [] {
         didSet { Self.persistCompleted(completedNoteIDs) }
+    }
+    /// Note sourceID → priority raw value (local; not written into Notes.app).
+    @Published var notePriorities: [String: Int] = [:] {
+        didSet { Self.persistPriorities(notePriorities) }
     }
     /// When true, completed notes are filtered out of the timeline and All notes lists.
     @Published var hideCompleted = true {
@@ -108,6 +147,7 @@ final class Store: ObservableObject {
 
     private static let completedKey = "NotesCal.completedNoteIDs"
     private static let hideCompletedKey = "NotesCal.hideCompleted"
+    private static let prioritiesKey = "NotesCal.notePriorities"
 
     init() {
         if let saved = UserDefaults.standard.array(forKey: Self.completedKey) as? [String] {
@@ -115,6 +155,9 @@ final class Store: ObservableObject {
         }
         if UserDefaults.standard.object(forKey: Self.hideCompletedKey) != nil {
             hideCompleted = UserDefaults.standard.bool(forKey: Self.hideCompletedKey)
+        }
+        if let saved = UserDefaults.standard.dictionary(forKey: Self.prioritiesKey) as? [String: Int] {
+            notePriorities = saved
         }
         // Reload events whenever Calendar data changes anywhere on the system.
         observer = NotificationCenter.default.addObserver(
@@ -199,20 +242,19 @@ final class Store: ObservableObject {
     }
 
     /// Events (by start time) and notes (by last-modified time) interleaved per day.
+    /// Used by All and Timeline scopes (calendar + note folder filters apply).
     var sections: [DaySection] {
         let cal = Calendar.current
         let w = window
         var items: [TimelineItem] = []
 
-        if filter != .notes {
-            items += events.filter { !hidden.contains("cal:" + $0.container) }
-        }
-        if filter != .events {
-            items += notes.filter {
-                $0.date >= w.start && $0.date < w.end
-                    && !hidden.contains("folder:" + $0.container)
-                    && !(hideCompleted && isNoteCompleted($0))
-            }
+        items += events.filter { !hidden.contains("cal:" + $0.container) }
+
+        // Notes use last-edit date against the selected range (All and Timeline).
+        items += notes.filter {
+            $0.date >= w.start && $0.date < w.end
+                && !hidden.contains("folder:" + $0.container)
+                && !(hideCompleted && isNoteCompleted($0))
         }
         items = items.filter { matchesSearch($0) }
 
@@ -226,6 +268,19 @@ final class Store: ObservableObject {
 
         return grouped.keys.sorted().map { day in
             let sorted = grouped[day]!.sorted { a, b in
+                // Notes on the same day: priority (Do first → Avoid), then time.
+                if a.kind == .note && b.kind == .note {
+                    let pa = notePriority(for: a).rawValue
+                    let pb = notePriority(for: b).rawValue
+                    if pa != pb { return pa < pb }
+                    return a.date < b.date
+                }
+                // Notes before events when both share a day? Keep events by time, notes by priority within notes.
+                if a.kind != b.kind {
+                    // Interleave by time still, but priority only among notes.
+                    if a.isAllDay != b.isAllDay { return a.isAllDay }
+                    return a.date < b.date
+                }
                 if a.isAllDay != b.isAllDay { return a.isAllDay }
                 return a.date < b.date
             }
@@ -242,6 +297,9 @@ final class Store: ObservableObject {
                     && !(hideCompleted && isNoteCompleted($0))
             }
             .sorted { a, b in
+                let pa = notePriority(for: a).rawValue
+                let pb = notePriority(for: b).rawValue
+                if pa != pb { return pa < pb }
                 switch noteSort {
                 case .recent: return a.date > b.date
                 case .title: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
@@ -287,6 +345,8 @@ final class Store: ObservableObject {
         if text.hasPrefix(note.title) {
             text.removeFirst(note.title.count)
         }
+        // Plaintext can still contain leftover markup for attachments/images.
+        text = NotesService.stripResidualMarkup(text)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -339,6 +399,31 @@ final class Store: ObservableObject {
     func toggleNoteCompleted(_ note: TimelineItem) {
         setNoteCompleted(note, completed: !isNoteCompleted(note))
     }
+    func notePriority(for item: TimelineItem) -> NotePriority {
+        guard item.kind == .note else { return .schedule }
+        if let raw = notePriorities[item.sourceID], let p = NotePriority(rawValue: raw) {
+            return p
+        }
+        return .schedule
+    }
+
+    func setNotePriority(_ priority: NotePriority, for item: TimelineItem) {
+        guard item.kind == .note else { return }
+        var next = notePriorities
+        if priority == .schedule {
+            // Default: drop explicit storage to keep the map small.
+            next.removeValue(forKey: item.sourceID)
+        } else {
+            next[item.sourceID] = priority.rawValue
+        }
+        notePriorities = next
+    }
+
+    private static func persistPriorities(_ map: [String: Int]) {
+        UserDefaults.standard.set(map, forKey: prioritiesKey)
+    }
+
+
 
     private static func persistCompleted(_ ids: Set<String>) {
         UserDefaults.standard.set(Array(ids), forKey: completedKey)

@@ -5,9 +5,19 @@ import AppKit
 
 struct FocusTimerSettingsView: View {
     @EnvironmentObject var focusTimer: FocusTimer
+    @EnvironmentObject var store: Store
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Icons for All, Timeline, and Notes", isOn: $store.showViewIcons)
+                Toggle("Hide completed notes", isOn: $store.hideCompleted)
+            } header: {
+                Text("Sidebar & lists")
+            } footer: {
+                Text("Icons: 📋 All, 🗓️ Timeline, 📝 Notes. Hide completed filters notes marked done in the lists.")
+            }
+
             Section {
                 Picker("Duration", selection: $focusTimer.durationMinutes) {
                     ForEach(FocusTimer.durationOptions, id: \.self) { minutes in
@@ -19,8 +29,19 @@ struct FocusTimerSettingsView: View {
 
                 Picker("Notification sound", selection: $focusTimer.notificationSoundID) {
                     Text("Default").tag(FocusTimer.defaultSoundID)
-                    ForEach(FocusTimer.systemSoundNames, id: \.self) { name in
-                        Text(name).tag(name)
+                    if !FocusTimer.clockSoundOptions.isEmpty {
+                        Section("Clock") {
+                            ForEach(FocusTimer.clockSoundOptions) { opt in
+                                Text(opt.title).tag(opt.id)
+                            }
+                        }
+                    }
+                    if !FocusTimer.systemSoundOptions.isEmpty {
+                        Section("System alerts") {
+                            ForEach(FocusTimer.systemSoundOptions) { opt in
+                                Text(opt.title).tag(opt.id)
+                            }
+                        }
                     }
                 }
                 .pickerStyle(.menu)
@@ -35,7 +56,7 @@ struct FocusTimerSettingsView: View {
             } header: {
                 Text("Focus timer")
             } footer: {
-                Text("Changing the sound plays a preview. When the timer ends, the sound repeats the chosen number of times (local playback and staggered notifications).")
+                Text("Clock sounds come from the same ToneLibrary ringtones as the Clock app (Radar, Ripples, …). Changing the sound plays a preview.")
             }
         }
         .formStyle(.grouped)

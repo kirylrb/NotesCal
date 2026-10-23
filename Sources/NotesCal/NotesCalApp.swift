@@ -7,7 +7,7 @@ struct NotesCalApp: App {
     @StateObject private var textAppearance = TextAppearance()
 
     var body: some Scene {
-        WindowGroup("Notes + Calendar") {
+        WindowGroup {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(focusTimer)
@@ -33,6 +33,7 @@ struct NotesCalApp: App {
         Settings {
             FocusTimerSettingsView()
                 .environmentObject(focusTimer)
+                .environmentObject(store)
         }
     }
 }

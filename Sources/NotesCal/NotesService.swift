@@ -326,26 +326,93 @@ final class NotesService {
         return "\(data.count)-\(hash)"
     }
 
+    /// Public entry for cleaning leftover markup from Notes plaintext.
+    static func stripResidualMarkup(_ text: String) -> String {
+        htmlToPlain(text)
+    }
+
     private static func htmlToPlain(_ html: String) -> String {
         var s = html
-        // Line breaks.
-        s = s.replacingOccurrences(of: "<br>", with: "\n", options: .caseInsensitive)
-        s = s.replacingOccurrences(of: "<br/>", with: "\n", options: .caseInsensitive)
-        s = s.replacingOccurrences(of: "<br />", with: "\n", options: .caseInsensitive)
-        s = s.replacingOccurrences(of: "</div>", with: "\n", options: .caseInsensitive)
-        s = s.replacingOccurrences(of: "</p>", with: "\n", options: .caseInsensitive)
-        s = s.replacingOccurrences(of: "</li>", with: "\n", options: .caseInsensitive)
-        // Drop tags.
-        if let regex = try? NSRegularExpression(pattern: "<[^>]+>", options: []) {
-            s = regex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+
+        // 1) Remove whole tags, including self-closing and multiline attributes.
+        let blockPatterns = [
+            #"<img\b[\s\S]*?>"#,
+            #"<image\b[\s\S]*?>"#,
+            #"<object\b[\s\S]*?>[\s\S]*?</object>"#,
+            #"<video\b[\s\S]*?>[\s\S]*?</video>"#,
+            #"<source\b[\s\S]*?>"#,
+            #"<figure\b[\s\S]*?>[\s\S]*?</figure>"#,
+            #"<a\b[\s\S]*?>"#,
+            #"</a>"#,
+            #"<span\b[\s\S]*?>"#,
+            #"</span>"#,
+            #"<font\b[\s\S]*?>"#,
+            #"</font>"#,
+        ]
+        for pattern in blockPatterns {
+            if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+                s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+            }
         }
-        // Decode a few entities.
-        s = s.replacingOccurrences(of: "&nbsp;", with: " ")
-        s = s.replacingOccurrences(of: "&amp;", with: "&")
-        s = s.replacingOccurrences(of: "&lt;", with: "<")
-        s = s.replacingOccurrences(of: "&gt;", with: ">")
-        s = s.replacingOccurrences(of: "&quot;", with: "\"")
-        // Collapse excess blank lines.
+
+        // 2) Structural tags → newlines.
+        for token in [
+            "<br>", "<br/>", "<br />", "<br/ >",
+            "</div>", "</p>", "</li>", "</h1>", "</h2>", "</h3>", "</h4>",
+            "</tr>", "</td>", "</th>", "</ul>", "</ol>",
+        ] {
+            s = s.replacingOccurrences(of: token, with: "\n", options: .caseInsensitive)
+        }
+
+        // 3) Any remaining complete tags <...>.
+        if let re = try? NSRegularExpression(pattern: #"<[^>]*>"#, options: []) {
+            s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+        }
+
+        // 4) Orphaned opening fragments without a closing '>'.
+        if let re = try? NSRegularExpression(pattern: #"<[^>\n]{0,400}"#, options: []) {
+            s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+        }
+
+        // 5) Common leftovers after broken img/src tags:  "/>  />  " />  style="..."
+        let fragmentPatterns = [
+            #"["']\s*/\s*>"#,                 // "/>  or '/>
+            #"/\s*>"#,                         // />
+            #"(?i)\bstyle\s*=\s*["'][^"']*["']"#,
+            #"(?i)\bsrc\s*=\s*["'][^"']*["']"#,
+            #"(?i)\b(?:width|height|class|id|alt|title|href)\s*=\s*["'][^"']*["']"#,
+            #"(?i)\b(?:max-width|max-height)\s*:\s*[^;"'\s]+;?"#,
+            #"["']\s*$"#,                      // trailing quote on a line
+            #"^\s*["']"#,                      // leading quote on a line
+        ]
+        for pattern in fragmentPatterns {
+            if let re = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) {
+                s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+            }
+        }
+
+        // 6) HTML entities.
+        let entities: [(String, String)] = [
+            ("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"),
+            ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"),
+            ("&mdash;", "—"), ("&ndash;", "–"), ("&hellip;", "…"),
+            ("&#118;", "v"), ("&#x27;", "'"),
+        ]
+        for (e, r) in entities {
+            s = s.replacingOccurrences(of: e, with: r, options: .caseInsensitive)
+        }
+
+        // 7) Drop lines that are only punctuation / markup residue.
+        let residueLine = try? NSRegularExpression(
+            pattern: #"^[\s"'\/>=:_.;,\-]+$"#,
+            options: [.anchorsMatchLines]
+        )
+        if let residueLine {
+            s = residueLine.stringByReplacingMatches(
+                in: s, range: NSRange(s.startIndex..., in: s), withTemplate: ""
+            )
+        }
+
         while s.contains("\n\n\n") {
             s = s.replacingOccurrences(of: "\n\n\n", with: "\n\n")
         }
@@ -355,9 +422,16 @@ final class NotesService {
     private static func mergeAdjacentText(_ blocks: [NoteBlock]) -> [NoteBlock] {
         var out: [NoteBlock] = []
         for block in blocks {
-            if case .text(let t) = block, case .text(let prev)? = out.last {
-                out[out.count - 1] = .text(prev + "\n\n" + t)
-            } else {
+            switch block {
+            case .text(let raw):
+                let t = htmlToPlain(raw)
+                guard !t.isEmpty else { continue }
+                if case .text(let prev)? = out.last {
+                    out[out.count - 1] = .text(prev + "\n\n" + t)
+                } else {
+                    out.append(.text(t))
+                }
+            case .image:
                 out.append(block)
             }
         }

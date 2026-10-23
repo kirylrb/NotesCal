@@ -124,6 +124,13 @@ struct NoteDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 Label(item.container, systemImage: "folder").foregroundStyle(.secondary)
                 Text(item.title).font(.largeTitle.bold())
+                Label {
+                    Text(store.notePriority(for: item).title)
+                } icon: {
+                    Image(systemName: "circle.fill")
+                        .foregroundStyle(store.notePriority(for: item).color)
+                }
+                .font(.subheadline)
                 Label(
                     "Edited " + item.date.formatted(date: .abbreviated, time: .shortened),
                     systemImage: "pencil"

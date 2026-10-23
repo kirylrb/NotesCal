@@ -107,6 +107,7 @@ struct EditEventSheet: View {
 final class EditNoteModel: ObservableObject {
     @Published var title: String
     @Published var body: String
+    @Published var priority: NotePriority
     @Published var status: String?
     @Published var isError = false
     @Published var busy = false
@@ -118,11 +119,13 @@ final class EditNoteModel: ObservableObject {
         self.item = item
         title = item.title
         body = ""
+        priority = .schedule
     }
 
     func load(using store: Store) async {
         loading = true
         defer { loading = false }
+        priority = store.notePriority(for: item)
         do {
             body = try await store.noteBody(for: item)
         } catch {
@@ -137,6 +140,7 @@ final class EditNoteModel: ObservableObject {
         do {
             let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
             try await store.updateNote(item, title: t.isEmpty ? "Untitled note" : t, body: body)
+            store.setNotePriority(priority, for: item)
             store.noteBeingEdited = nil
         } catch {
             status = error.localizedDescription
@@ -160,6 +164,18 @@ struct EditNoteSheet: View {
                     TextField("Title", text: $model.title, axis: .vertical)
                         .font(.title2)
                         .lineLimit(1...3)
+                }
+                Section("Priority") {
+                    Picker("Priority", selection: $model.priority) {
+                        ForEach(NotePriority.allCases) { p in
+                            HStack {
+                                Circle().fill(p.color).frame(width: 8, height: 8)
+                                Text(p.title)
+                            }
+                            .tag(p)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
                 }
                 Section {
                     if model.loading {

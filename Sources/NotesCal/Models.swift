@@ -60,3 +60,31 @@ enum NoteBlock: Identifiable, Hashable {
     }
 }
 
+/// Eisenhower-style note priority (stored locally in UserDefaults).
+enum NotePriority: Int, CaseIterable, Codable, Identifiable, Hashable {
+    case doFirst = 0
+    case schedule = 1
+    case delegate = 2
+    case avoid = 3
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .doFirst: return "Do first"
+        case .schedule: return "Schedule"
+        case .delegate: return "Delegate"
+        case .avoid: return "Avoid"
+        }
+    }
+
+    /// Apple-like system colors for list indicators.
+    var color: Color {
+        switch self {
+        case .doFirst: return Color.green
+        case .schedule: return Color.blue
+        case .delegate: return Color.orange
+        case .avoid: return Color.red
+        }
+    }
+}
