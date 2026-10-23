@@ -19,19 +19,6 @@ enum NotesError: LocalizedError {
     }
 }
 
-/// One piece of note body content in document order (text or image).
-enum NoteBlock: Identifiable, Hashable {
-    case text(String)
-    case image(URL)
-
-    var id: String {
-        switch self {
-        case .text(let s): return "t:\(s.hashValue)"
-        case .image(let u): return "i:\(u.path)"
-        }
-    }
-}
-
 /// Apple has no public framework for Notes, so this talks to Notes.app through its
 /// AppleScript dictionary (needs the Automation permission, prompted on first use).
 final class NotesService {
@@ -106,11 +93,24 @@ final class NotesService {
         return d.stringValue ?? ""
     }
 
-    /// Updates title (name) and body. Body is written as simple HTML paragraphs.
+    /// Updates title and body text while preserving existing image attachments.
+    /// Images are collected from the current HTML body and attachment files, then
+    /// re-embedded as data-URI `<img>` tags so Notes does not drop them on save.
     func updateNote(id: String, title: String, body: String) async throws {
-        let lines = body.components(separatedBy: "\n")
-        let html = "<h1>\(htmlEscape(title))</h1>"
-            + lines.map { $0.isEmpty ? "<div><br></div>" : "<div>\(htmlEscape($0))</div>" }.joined()
+        let images = try await collectImagePayloads(forNoteID: id)
+
+        var html = "<h1>\(htmlEscape(title))</h1>"
+        for line in body.components(separatedBy: "\n") {
+            if line.isEmpty {
+                html += "<div><br></div>"
+            } else {
+                html += "<div>\(htmlEscape(line))</div>"
+            }
+        }
+        for payload in images {
+            html += "<div><img src=\"data:\(payload.mime);base64,\(payload.base64)\"></div>"
+        }
+
         _ = try await run("""
         tell application "Notes"
             set n to note id "\(esc(id))"
@@ -118,6 +118,65 @@ final class NotesService {
             set body of n to "\(esc(html))"
         end tell
         """)
+    }
+
+    private struct ImagePayload {
+        let mime: String
+        let base64: String
+    }
+
+    /// Unique image payloads currently on a note (inline HTML + file attachments).
+    private func collectImagePayloads(forNoteID id: String) async throws -> [ImagePayload] {
+        var seen = Set<String>()
+        var payloads: [ImagePayload] = []
+
+        func append(data: Data, mime: String) {
+            guard NSImage(data: data) != nil else { return }
+            let hash = Self.sha256(data)
+            guard seen.insert(hash).inserted else { return }
+            payloads.append(ImagePayload(mime: mime, base64: data.base64EncodedString()))
+        }
+
+        if let html = try? await htmlBody(ofNoteID: id) {
+            let pattern = #"data:image/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=]+)"#
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+                let ns = html as NSString
+                for match in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+                    guard match.numberOfRanges >= 3 else { continue }
+                    let ext = ns.substring(with: match.range(at: 1)).lowercased()
+                    let b64 = ns.substring(with: match.range(at: 2))
+                    guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { continue }
+                    let mime = "image/" + (ext == "jpg" ? "jpeg" : ext)
+                    append(data: data, mime: mime)
+                }
+            }
+        }
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NotesCal-edit", isDirectory: true)
+            .appendingPathComponent(id.replacingOccurrences(of: "/", with: "_"), isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        if let paths = try? await exportAttachmentPaths(noteID: id, into: folder) {
+            for path in paths {
+                let url = URL(fileURLWithPath: path)
+                guard let data = try? Data(contentsOf: url) else { continue }
+                let ext = url.pathExtension.lowercased()
+                let mime: String
+                switch ext {
+                case "png": mime = "image/png"
+                case "gif": mime = "image/gif"
+                case "webp": mime = "image/webp"
+                case "heic", "heif": mime = "image/heic"
+                case "tif", "tiff": mime = "image/tiff"
+                default: mime = "image/jpeg"
+                }
+                append(data: data, mime: mime)
+            }
+        }
+
+        return payloads
     }
 
     /// Deletes a note by id.

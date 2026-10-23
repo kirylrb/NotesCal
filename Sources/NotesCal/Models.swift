@@ -46,3 +46,17 @@ struct DaySection: Identifiable {
 
 /// Sidebar selection value meaning "every folder" in the All notes view.
 let allFoldersTag = "__all_folders__"
+
+/// One piece of note body content in document order (text or image).
+enum NoteBlock: Identifiable, Hashable {
+    case text(String)
+    case image(URL)
+
+    var id: String {
+        switch self {
+        case .text(let s): return "t:\(s.hashValue)"
+        case .image(let u): return "i:\(u.path)"
+        }
+    }
+}
+
