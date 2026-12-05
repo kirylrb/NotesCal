@@ -23,9 +23,12 @@ struct SidebarView: View {
                         PriorityCalendarRow(source: source, priority: p)
                     }
                 }
-                Divider()
-                ForEach(store.calendarSources.filter { !priorityNames.contains($0.name) }) {
-                    SourceToggle(source: $0)
+                // A little extra space (no rule) between the priority calendars
+                // and the rest, as in Calendar's sidebar.
+                let others = store.calendarSources.filter { !priorityNames.contains($0.name) }
+                ForEach(others) { source in
+                    SourceToggle(source: source)
+                        .padding(.top, source.id == others.first?.id ? 8 : 0)
                 }
             }
             Section("Notes") {
@@ -33,6 +36,7 @@ struct SidebarView: View {
                     get: { !store.hideNotesInTimeline },
                     set: { store.hideNotesInTimeline = !$0 }
                 ))
+                .toggleStyle(ColoredCheckboxStyle(color: .yellow))
                 ForEach(store.noteSources) { SourceToggle(source: $0) }
                     .disabled(store.hideNotesInTimeline)
             }
@@ -46,14 +50,44 @@ struct SourceToggle: View {
     let source: SourceInfo
 
     var body: some View {
-        Toggle(isOn: store.visibility(for: source.key)) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(source.color)
-                    .frame(width: 8, height: 8)
-                Text(source.name)
+        Toggle(source.name, isOn: store.visibility(for: source.key))
+            .toggleStyle(ColoredCheckboxStyle(color: source.color))
+    }
+}
+
+/// Checkbox filled with the calendar's (or folder's) own color, like the
+/// calendar list in Apple's Calendar app.
+struct ColoredCheckboxStyle: ToggleStyle {
+    let color: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 3.5)
+                    .fill(configuration.isOn ? color : Color.clear)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 3.5)
+                            .strokeBorder(color, lineWidth: 1.5)
+                    }
+                    .overlay {
+                        if configuration.isOn {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                configuration.label
+                Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
 }
 

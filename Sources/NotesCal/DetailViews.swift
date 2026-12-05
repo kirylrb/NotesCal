@@ -73,6 +73,10 @@ struct EventDetail: View {
                 }
                 Text(item.title).font(.largeTitle.bold())
                 Label(whenText, systemImage: "clock")
+                if item.isRecurring {
+                    Label("Repeating event", systemImage: "repeat")
+                        .foregroundStyle(.secondary)
+                }
                 if item.hasEnded {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.secondary)

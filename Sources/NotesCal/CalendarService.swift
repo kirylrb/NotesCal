@@ -69,6 +69,7 @@ final class CalendarService {
                 date: ev.startDate,
                 endDate: ev.endDate,
                 isAllDay: ev.isAllDay,
+                isRecurring: ev.hasRecurrenceRules,
                 container: ev.calendar.title,
                 color: Color(cgColor: ev.calendar.cgColor),
                 location: ev.location,

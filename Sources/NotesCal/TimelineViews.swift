@@ -131,12 +131,21 @@ struct RowView: View {
                     .help(isDone ? "Done (event has ended)" : "")
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(.system(size: textAppearance.bodyFontSize))
-                    .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
-                    .lineLimit(1)
-                    .strikethrough(isDone)
-                    .foregroundStyle(isDone ? .secondary : .primary)
+                HStack(spacing: 4) {
+                    Text(item.title)
+                        .font(.system(size: textAppearance.bodyFontSize))
+                        .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+                        .lineLimit(1)
+                        .strikethrough(isDone)
+                        .foregroundStyle(isDone ? .secondary : .primary)
+                    if item.isRecurring {
+                        Image(systemName: "repeat")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("Repeating event")
+                            .accessibilityLabel("Repeating")
+                    }
+                }
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -14,6 +14,8 @@ struct TimelineItem: Identifiable, Hashable {
     let date: Date
     var endDate: Date? = nil
     var isAllDay = false
+    /// Events only: part of a repeating series.
+    var isRecurring = false
     var container: String     // calendar name or notes folder name
     var color: Color
     var location: String? = nil
@@ -93,7 +95,8 @@ extension TimelineItem {
     func withDate(_ date: Date, originalDate: Date?) -> TimelineItem {
         var copy = TimelineItem(
             id: id, kind: kind, sourceID: sourceID, title: title, date: date,
-            endDate: endDate, isAllDay: isAllDay, container: container, color: color,
+            endDate: endDate, isAllDay: isAllDay, isRecurring: isRecurring,
+            container: container, color: color,
             location: location, detailText: detailText, url: url
         )
         copy.originalDate = originalDate
