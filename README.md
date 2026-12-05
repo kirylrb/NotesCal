@@ -79,8 +79,8 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 ## What it does
 
 - One timeline grouped by day. Events by start time, notes by last-modified time.
-- **All notes** view: every note regardless of date, by folder, sort by recent or title.
-- Filters, calendar/folder toggles, date ranges (including year), search.
+- Filters: calendar, priority and notes-folder toggles, date ranges (including year), search.
+- **Priorities**: four local calendars (Do first, Schedule, Delegate, Avoid) are created at launch. Setting a note's priority (menu, or drag and drop between a note and a priority calendar in the sidebar) turns it into an all-day event in that calendar and marks the note done.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
 - **Create / delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
 - **Create / delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).

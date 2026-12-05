@@ -18,7 +18,7 @@ struct TimelineList: View {
                         ForEach(section.items) { item in
                             RowView(item: item).tag(item.id)
                                 .draggable(Store.dragPayload(for: item))
-                                .dayDropTarget(section.day)
+                                .dayDropTarget(section.day, row: item)
                         }
                     } header: {
                         Text(Self.title(for: section.day))
@@ -53,35 +53,12 @@ struct TimelineList: View {
     }
 }
 
-// MARK: - All notes (not tied to a day)
-
-struct AllNotesList: View {
-    @EnvironmentObject var store: Store
-
-    var body: some View {
-        let items = store.allNotesItems
-        List(selection: $store.selection) {
-            ForEach(items) { item in
-                RowView(item: item, showsDate: true).tag(item.id)
-            }
-        }
-        .overlay {
-            ListEmptyOverlay(
-                isEmpty: items.isEmpty,
-                search: store.search,
-                title: "No notes",
-                systemImage: "note.text",
-                emptyDescription: "Notes from the selected folders will appear here."
-            )
-        }
-    }
-}
-
 /// Lets timeline rows be dropped onto a day: events move in Calendar, notes get
 /// a local date (Notes.app's edit date is read-only). Highlights while targeted.
 private struct DayDropTarget: ViewModifier {
     @EnvironmentObject var store: Store
     let day: Date
+    var row: TimelineItem? = nil
 
     func body(content: Content) -> some View {
         content
@@ -93,7 +70,7 @@ private struct DayDropTarget: ViewModifier {
                 }
             }
             .dropDestination(for: String.self) { payloads, _ in
-                store.handleDrop(payloads, onto: day)
+                store.handleDrop(payloads, onto: day, row: row)
             } isTargeted: { targeted in
                 store.setDropTarget(day, targeted: targeted)
             }
@@ -101,14 +78,15 @@ private struct DayDropTarget: ViewModifier {
 }
 
 extension View {
-    func dayDropTarget(_ day: Date) -> some View { modifier(DayDropTarget(day: day)) }
+    func dayDropTarget(_ day: Date, row: TimelineItem? = nil) -> some View {
+        modifier(DayDropTarget(day: day, row: row))
+    }
 }
 
 struct RowView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var textAppearance: TextAppearance
     let item: TimelineItem
-    var showsDate = false
 
     /// Notes the user marked done, and calendar events that have already ended.
     private var isDone: Bool {
@@ -119,9 +97,6 @@ struct RowView: View {
     }
 
     private var subtitle: String {
-        if showsDate {
-            return item.container + " · Edited " + item.date.formatted(.relative(presentation: .named))
-        }
         switch item.kind {
         case .event:
             if let loc = item.location, !loc.isEmpty { return "\(item.container) · \(loc)" }
@@ -132,7 +107,6 @@ struct RowView: View {
     }
 
     private var trailingLabel: String {
-        if showsDate { return item.date.formatted(date: .abbreviated, time: .omitted) }
         if item.kind == .event && item.isAllDay { return "All day" }
         return item.date.formatted(date: .omitted, time: .shortened)
     }

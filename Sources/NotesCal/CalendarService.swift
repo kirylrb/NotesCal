@@ -129,6 +129,40 @@ final class CalendarService {
         )
     }
 
+    /// Identifier of the writable calendar with this exact title, creating it
+    /// (On My Mac when available) when there is none.
+    func calendarIdentifier(named title: String, color: CGColor) throws -> String {
+        if let existing = store.calendars(for: .event)
+            .first(where: { $0.title == title && $0.allowsContentModifications }) {
+            return existing.calendarIdentifier
+        }
+        // Prefer "On My Mac"; Macs with iCloud Calendar often have no local
+        // source, so fall back to the default calendar's account.
+        guard let source = store.sources.first(where: { $0.sourceType == .local })
+            ?? store.defaultCalendarForNewEvents?.source else {
+            throw CalendarEditError.noCalendar
+        }
+        let calendar = EKCalendar(for: .event, eventStore: store)
+        calendar.title = title
+        calendar.cgColor = color
+        calendar.source = source
+        try store.saveCalendar(calendar, commit: true)
+        return calendar.calendarIdentifier
+    }
+
+    /// Moves an event to another calendar. Returns false when the event no longer exists.
+    func moveEvent(identifier: String, toCalendar calendarID: String) throws -> Bool {
+        guard let event = store.event(withIdentifier: identifier) else { return false }
+        guard let calendar = store.calendar(withIdentifier: calendarID) else {
+            throw CalendarEditError.noCalendar
+        }
+        if event.calendar.calendarIdentifier != calendarID {
+            event.calendar = calendar
+            try store.save(event, span: .thisEvent, commit: true)
+        }
+        return true
+    }
+
     /// Shifts one occurrence by whole days, keeping its time of day and duration.
     /// Returns the new start date.
     func moveEvent(sourceID: String, occurrenceStart: Date, byDays days: Int) throws -> Date {

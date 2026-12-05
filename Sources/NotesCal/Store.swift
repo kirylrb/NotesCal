@@ -38,63 +38,11 @@ final class Store: ObservableObject {
         }
     }
 
-    enum Scope: String, CaseIterable, Identifiable {
-        case timeline = "Timeline"
-        case notes = "Notes"
-        var id: String { rawValue }
-
-        var windowTitle: String {
-            switch self {
-            case .timeline: return "Timeline"
-            case .notes: return "Notes"
-            }
-        }
-
-        var emoji: String {
-            switch self {
-            case .timeline: return "🗓️"
-            case .notes: return "📝"
-            }
-        }
-
-        /// Timeline shows calendars + notes; Notes is the folder browser.
-        var showsMixedList: Bool { self == .timeline }
-
-        func label(showIcon: Bool) -> String {
-            showIcon ? "\(emoji) \(rawValue)" : rawValue
-        }
-    }
-
-    enum NoteSort: String, CaseIterable, Identifiable {
-        case recent = "Recently edited"
-        case title = "Title"
-        var id: String { rawValue }
-    }
-
     @Published var events: [TimelineItem] = []
     @Published var notes: [TimelineItem] = []
     @Published var calendarSources: [SourceInfo] = []
     @Published var selection: String?
     @Published var search = ""
-    /// Timeline = day-by-day events + notes. All notes = every note, ignoring dates.
-    @Published var scope: Scope = .timeline {
-        didSet { if oldValue != scope { selection = nil } }
-    }
-    @Published var noteSort: NoteSort = .recent
-    /// Show emoji icons next to Timeline / All notes in the sidebar.
-    @Published var showViewIcons: Bool = UserDefaults.standard.object(forKey: "NotesCal.showViewIcons") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showViewIcons, forKey: "NotesCal.showViewIcons") }
-    }
-    /// All notes view: the folder picked in the sidebar (allFoldersTag = every folder).
-    @Published var folderSelection: String = allFoldersTag {
-        didSet {
-            guard oldValue != folderSelection else { return }
-            if let item = item(withID: selection), item.kind == .note,
-               folderSelection != allFoldersTag, item.container != folderSelection {
-                selection = nil
-            }
-        }
-    }
     /// Timeline date range; remembered between launches.
     @Published var range: Range = UserDefaults.standard.string(forKey: "NotesCal.range")
         .flatMap(Range.init(rawValue:)) ?? .month {
@@ -133,6 +81,8 @@ final class Store: ObservableObject {
     /// Timeline day currently under a drag (for highlighting), with a per-day
     /// enter/exit count so moving between rows of the same day doesn't flicker.
     @Published private(set) var dropTargetDay: Date?
+    /// Sidebar priority row currently under a dragged note.
+    @Published var dropTargetPriority: NotePriority?
     private var dropTargetCounts: [Date: Int] = [:]
     @Published var showingNewEvent = false
     @Published var showingNewNote = false
@@ -143,12 +93,21 @@ final class Store: ObservableObject {
     private let calendarService = CalendarService()
     private let notesService = NotesService()
     private var observer: NSObjectProtocol?
+    private var priorityCalendarsReady = false
 
     private static let completedKey = "NotesCal.completedNoteIDs"
     private static let hideCompletedKey = "NotesCal.hideCompleted"
     private static let hideNotesInTimelineKey = "NotesCal.hideNotesInTimeline"
     private static let prioritiesKey = "NotesCal.notePriorities"
     private static let dateOverridesKey = "NotesCal.noteDateOverrides"
+    private static let noteEventsKey = "NotesCal.noteEventIDs"
+
+    /// Note sourceID → identifier of the event it was turned into, so changing
+    /// the priority again moves that event instead of making another one.
+    private var noteEventIDs: [String: String] =
+        UserDefaults.standard.dictionary(forKey: noteEventsKey) as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(noteEventIDs, forKey: Self.noteEventsKey) }
+    }
 
     init() {
         if let saved = UserDefaults.standard.array(forKey: Self.completedKey) as? [String] {
@@ -218,6 +177,14 @@ final class Store: ObservableObject {
             return
         }
         calendarIssue = nil
+        if !priorityCalendarsReady {
+            priorityCalendarsReady = true
+            do {
+                for p in NotePriority.allCases { _ = try priorityCalendarID(p) }
+            } catch {
+                calendarIssue = "Couldn't create the priority calendars: " + error.localizedDescription
+            }
+        }
         calendarSources = calendarService.sources()
         let w = window
         events = calendarService.events(from: w.start, to: w.end)
@@ -227,10 +194,6 @@ final class Store: ObservableObject {
         do {
             notes = try await notesService.fetchNotes().map(applyingDateOverride)
             notesIssue = nil
-            if folderSelection != allFoldersTag,
-               !notes.contains(where: { $0.container == folderSelection }) {
-                folderSelection = allFoldersTag
-            }
         } catch {
             notesIssue = error.localizedDescription
         }
@@ -260,44 +223,39 @@ final class Store: ObservableObject {
             .contains { $0.localizedCaseInsensitiveContains(q) }
     }
 
-    /// Visible events for the current range/filters (shared by All + Timeline).
+    /// Events in the current range from calendars that are switched on.
     private var visibleEvents: [TimelineItem] {
         events.filter { !hidden.contains("cal:" + $0.container) }
     }
 
-    /// Visible notes in the date window (respects folder filters, completed, Timeline hide).
-    private func visibleNotes(inRange: Bool, respectTimelineHide: Bool) -> [TimelineItem] {
-        if respectTimelineHide, scope == .timeline, hideNotesInTimeline {
-            return []
-        }
+    /// Notes in the date window that pass the folder, priority and completed filters.
+    private var visibleNotes: [TimelineItem] {
+        if hideNotesInTimeline { return [] }
         let w = window
         return notes.filter { note in
-            if inRange {
-                guard note.date >= w.start && note.date < w.end else { return false }
-            }
+            guard note.date >= w.start && note.date < w.end else { return false }
             if hidden.contains("folder:" + note.container) { return false }
+            // A priority calendar switched off also hides notes with that priority.
+            if hidden.contains("cal:" + notePriority(for: note).title) { return false }
             if hideCompleted && isNoteCompleted(note) { return false }
             return true
         }
     }
 
-    /// Mixed events + notes after search (All / Timeline data source).
+    /// Events + notes shown in the Timeline, after search.
     private var mixedVisibleItems: [TimelineItem] {
-        (visibleEvents + visibleNotes(inRange: true, respectTimelineHide: true))
+        (visibleEvents + visibleNotes)
             .filter { matchesSearch($0) }
     }
 
     /// Sort: note priority first among notes, all-day first, then by date.
-    private func compareForTimeline(_ a: TimelineItem, _ b: TimelineItem, newestFirst: Bool) -> Bool {
+    private func compareForTimeline(_ a: TimelineItem, _ b: TimelineItem) -> Bool {
         if a.kind == .note && b.kind == .note {
             let pa = notePriority(for: a).rawValue
             let pb = notePriority(for: b).rawValue
             if pa != pb { return pa < pb }
         }
         if a.isAllDay != b.isAllDay { return a.isAllDay }
-        if newestFirst {
-            return a.date > b.date
-        }
         return a.date < b.date
     }
 
@@ -313,29 +271,9 @@ final class Store: ObservableObject {
         }
 
         return grouped.keys.sorted().map { day in
-            let sorted = grouped[day]!.sorted { compareForTimeline($0, $1, newestFirst: false) }
+            let sorted = grouped[day]!.sorted { compareForTimeline($0, $1) }
             return DaySection(day: day, items: sorted)
         }
-    }
-
-
-    /// Notes browser (folder selection, no date window).
-    var allNotesItems: [TimelineItem] {
-        notes
-            .filter {
-                (folderSelection == allFoldersTag || $0.container == folderSelection)
-                    && matchesSearch($0)
-                    && !(hideCompleted && isNoteCompleted($0))
-            }
-            .sorted { a, b in
-                let pa = notePriority(for: a).rawValue
-                let pb = notePriority(for: b).rawValue
-                if pa != pb { return pa < pb }
-                switch noteSort {
-                case .recent: return a.date > b.date
-                case .title: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
-                }
-            }
     }
 
     func item(withID id: String?) -> TimelineItem? {
@@ -438,8 +376,15 @@ final class Store: ObservableObject {
         return .schedule
     }
 
+    /// Sets a note's priority and immediately puts it on the calendar named
+    /// after that priority (see `convertToEvent`).
     func setNotePriority(_ priority: NotePriority, for item: TimelineItem) {
         guard item.kind == .note else { return }
+        storePriority(priority, for: item)
+        Task { await convertToEvent(item) }
+    }
+
+    private func storePriority(_ priority: NotePriority, for item: TimelineItem) {
         var next = notePriorities
         if priority == .schedule {
             // Default: drop explicit storage to keep the map small.
@@ -460,12 +405,78 @@ final class Store: ObservableObject {
         UserDefaults.standard.set(Array(ids), forKey: completedKey)
     }
 
+    // MARK: - Priority filter and note → event conversion
+
+    private func priorityCalendarID(_ p: NotePriority) throws -> String {
+        try calendarService.calendarIdentifier(named: p.title, color: NSColor(p.color).cgColor)
+    }
+
+    /// Puts a note on the calendar named after its priority: moves the event made
+    /// from it earlier, or creates an all-day event on the note's Timeline day
+    /// (with the note's text). Then marks the note done.
+    func convertToEvent(_ note: TimelineItem) async {
+        guard note.kind == .note else { return }
+        guard await calendarService.requestAccess() else {
+            calendarIssue = "Calendar access is off. Allow NotesCal under Privacy & Security → Calendars."
+            return
+        }
+        let p = notePriority(for: note)
+        do {
+            let calendarID = try priorityCalendarID(p)
+            var eventID = noteEventIDs[note.sourceID]
+            if let existing = eventID,
+               try !calendarService.moveEvent(identifier: existing, toCalendar: calendarID) {
+                eventID = nil   // deleted in Calendar since; make a new one
+            }
+            if eventID == nil {
+                let body = (try? await noteBody(for: note)) ?? ""
+                let day = Calendar.current.startOfDay(for: note.date)
+                let created = try calendarService.createEvent(
+                    title: note.title,
+                    location: nil,
+                    notes: body.isEmpty ? nil : body,
+                    start: day,
+                    end: day,
+                    isAllDay: true,
+                    calendarIdentifier: calendarID
+                )
+                eventID = created.sourceID
+                noteEventIDs[note.sourceID] = created.sourceID
+            }
+            setNoteCompleted(note, completed: true)
+            let wasSelected = selection == note.id
+            await loadEvents()
+            contentRevision += 1
+            if wasSelected, let match = events.first(where: { $0.sourceID == eventID }) {
+                selection = match.id
+            }
+        } catch {
+            calendarIssue = error.localizedDescription
+        }
+    }
+
+    /// Notes dropped on a sidebar priority calendar become events in that priority's calendar.
+    func handlePriorityDrop(_ payloads: [String], onto p: NotePriority) -> Bool {
+        dropTargetPriority = nil
+        let items = payloads.compactMap { payload -> TimelineItem? in
+            guard payload.hasPrefix(Self.dragPrefix) else { return nil }
+            return item(withID: String(payload.dropFirst(Self.dragPrefix.count)))
+        }.filter { $0.kind == .note }
+        guard !items.isEmpty else { return false }
+        for note in items { setNotePriority(p, for: note) }
+        return true
+    }
+
     // MARK: - Drag and drop
 
     private static let dragPrefix = "notescal-item:"
 
+    private static let priorityDragPrefix = "notescal-priority:"
+
     /// What a timeline row puts on the drag pasteboard.
     static func dragPayload(for item: TimelineItem) -> String { dragPrefix + item.id }
+    /// What a sidebar priority calendar row puts on the drag pasteboard.
+    static func dragPayload(for p: NotePriority) -> String { priorityDragPrefix + String(p.rawValue) }
 
     func setDropTarget(_ day: Date, targeted: Bool) {
         let n = max(0, (dropTargetCounts[day] ?? 0) + (targeted ? 1 : -1))
@@ -474,10 +485,20 @@ final class Store: ObservableObject {
         if dropTargetDay != current { dropTargetDay = current }
     }
 
-    /// Handles a drop of timeline rows onto a day. Returns false for foreign drags.
-    func handleDrop(_ payloads: [String], onto day: Date) -> Bool {
+    /// Handles a drop onto a timeline day (or onto a row in it). Timeline rows
+    /// move to that day; a priority calendar dropped on a note row sets the
+    /// note's priority. Returns false for foreign drags.
+    func handleDrop(_ payloads: [String], onto day: Date, row: TimelineItem? = nil) -> Bool {
         dropTargetCounts = [:]
         dropTargetDay = nil
+        if let raw = payloads.lazy.compactMap({ p -> Int? in
+            guard p.hasPrefix(Self.priorityDragPrefix) else { return nil }
+            return Int(p.dropFirst(Self.priorityDragPrefix.count))
+        }).first, let priority = NotePriority(rawValue: raw) {
+            guard let row, row.kind == .note else { return false }
+            setNotePriority(priority, for: row)
+            return true
+        }
         let items = payloads.compactMap { p -> TimelineItem? in
             guard p.hasPrefix(Self.dragPrefix) else { return nil }
             return item(withID: String(p.dropFirst(Self.dragPrefix.count)))
@@ -643,6 +664,7 @@ final class Store: ObservableObject {
         case .note:
             try await notesService.deleteNote(id: item.sourceID)
             completedNoteIDs.remove(item.sourceID)
+            noteEventIDs.removeValue(forKey: item.sourceID)
             noteDateOverrides.removeValue(forKey: item.sourceID)
             if selection == item.id { selection = nil }
             await loadNotes()

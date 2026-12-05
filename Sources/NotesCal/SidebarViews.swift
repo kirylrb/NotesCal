@@ -6,25 +6,8 @@ import AppKit
 struct SidebarView: View {
     @EnvironmentObject var store: Store
 
-    private var folderBinding: Binding<String?> {
-        Binding(
-            get: { store.folderSelection },
-            set: { if let value = $0 { store.folderSelection = value } }
-        )
-    }
-
     var body: some View {
-        List(selection: store.scope == .notes ? folderBinding : .constant(nil)) {
-            Section("View") {
-                Picker("View", selection: $store.scope) {
-                    ForEach(Store.Scope.allCases) { scope in
-                        Text(scope.label(showIcon: store.showViewIcons)).tag(scope)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-
+        List {
             if let issue = store.calendarIssue {
                 IssueView(text: issue, pane: "Privacy_Calendars")
             }
@@ -32,36 +15,26 @@ struct SidebarView: View {
                 IssueView(text: issue, pane: "Privacy_Automation")
             }
 
-            if store.scope.showsMixedList {
-                // All + Timeline: calendars and note folders as visibility filters.
-                Section("Calendars") {
-                    ForEach(store.calendarSources) { SourceToggle(source: $0) }
-                }
-                Section("Notes") {
-                    if store.scope == .timeline {
-                        Toggle("All notes", isOn: Binding(
-                            get: { !store.hideNotesInTimeline },
-                            set: { store.hideNotesInTimeline = !$0 }
-                        ))
-                    }
-                    ForEach(store.noteSources) { SourceToggle(source: $0) }
-                        .disabled(store.scope == .timeline && store.hideNotesInTimeline)
-                }
-            } else {
-                // Notes: folders as a folder browser (pick one or all).
-                Section("Folders") {
-                    Text(store.showViewIcons ? "📋 All folders" : "All folders")
-                        .badge(store.notes.filter { !(store.hideCompleted && store.isNoteCompleted($0)) }.count)
-                        .tag(allFoldersTag)
-                    ForEach(store.noteSources) { source in
-                        Label(source.name, systemImage: "folder")
-                            .badge(store.notes.filter {
-                                $0.container == source.name
-                                    && !(store.hideCompleted && store.isNoteCompleted($0))
-                            }.count)
-                            .tag(source.name)
+            Section("Calendars") {
+                // Priority calendars first, in priority order, then the rest.
+                let priorityNames = Set(NotePriority.allCases.map(\.title))
+                ForEach(NotePriority.allCases) { p in
+                    if let source = store.calendarSources.first(where: { $0.name == p.title }) {
+                        PriorityCalendarRow(source: source, priority: p)
                     }
                 }
+                Divider()
+                ForEach(store.calendarSources.filter { !priorityNames.contains($0.name) }) {
+                    SourceToggle(source: $0)
+                }
+            }
+            Section("Notes") {
+                Toggle("All notes", isOn: Binding(
+                    get: { !store.hideNotesInTimeline },
+                    set: { store.hideNotesInTimeline = !$0 }
+                ))
+                ForEach(store.noteSources) { SourceToggle(source: $0) }
+                    .disabled(store.hideNotesInTimeline)
             }
         }
         .listStyle(.sidebar)
@@ -81,6 +54,36 @@ struct SourceToggle: View {
                 Text(source.name)
             }
         }
+    }
+}
+
+/// A priority calendar ("Do first", …). Its switch hides the calendar's events
+/// and notes with that priority. Drop a note here to make it an event in this
+/// calendar; drag the row onto a note to give the note this priority.
+struct PriorityCalendarRow: View {
+    @EnvironmentObject var store: Store
+    let source: SourceInfo
+    let priority: NotePriority
+
+    var body: some View {
+        SourceToggle(source: source)
+            .padding(2)
+            .background {
+                if store.dropTargetPriority == priority {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.15))
+                }
+            }
+            .help("Drop a note here to make it an event in “\(priority.title)”. Drag this onto a note to give it this priority.")
+            .draggable(Store.dragPayload(for: priority))
+            .dropDestination(for: String.self) { payloads, _ in
+                store.handlePriorityDrop(payloads, onto: priority)
+            } isTargeted: { targeted in
+                if targeted {
+                    store.dropTargetPriority = priority
+                } else if store.dropTargetPriority == priority {
+                    store.dropTargetPriority = nil
+                }
+            }
     }
 }
 

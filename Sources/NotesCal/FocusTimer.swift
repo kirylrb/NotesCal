@@ -91,11 +91,6 @@ final class FocusTimer: ObservableObject {
         [TimerSoundOption.default] + clockSoundOptions + systemSoundOptions
     }()
 
-    /// Legacy name list kept for any older call sites.
-    static var systemSoundNames: [String] {
-        systemSoundOptions.map(\.title)
-    }
-
     var duration: TimeInterval { TimeInterval(durationMinutes * 60) }
 
     var label: String {

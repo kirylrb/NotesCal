@@ -41,9 +41,6 @@ struct DaySection: Identifiable {
     var id: Date { day }
 }
 
-/// Sidebar selection value meaning "every folder" in the All notes view.
-let allFoldersTag = "__all_folders__"
-
 /// One piece of note body content in document order (text or image).
 enum NoteBlock: Identifiable, Hashable {
     case text(String)

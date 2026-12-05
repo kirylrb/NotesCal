@@ -195,14 +195,6 @@ final class NotesService {
         return Self.mergeAdjacentText(blocks)
     }
 
-    /// Legacy helper: unique image URLs only (no text), de-duplicated.
-    func imageAttachmentURLs(ofNoteID id: String) async throws -> [URL] {
-        try await noteBlocks(ofNoteID: id).compactMap {
-            if case .image(let u) = $0 { return u }
-            return nil
-        }
-    }
-
     private func exportAttachmentPaths(noteID id: String, into folder: URL) async throws -> [String] {
         let d = try await run("""
         tell application "Notes"

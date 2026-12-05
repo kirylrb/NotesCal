@@ -11,36 +11,19 @@ struct ContentView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } content: {
-            Group {
-                switch store.scope {
-                case .timeline:
-                    TimelineList()
-                case .notes:
-                    AllNotesList()
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 320, ideal: 400)
+            TimelineList()
+                .navigationSplitViewColumnWidth(min: 320, ideal: 400)
         } detail: {
             DetailView()
         }
-        .navigationTitle(store.scope.windowTitle)
-        .searchable(
-            text: $store.search,
-            prompt: store.scope.showsMixedList ? "Search events and notes" : "Search notes"
-        )
+        .navigationTitle("Timeline")
+        .searchable(text: $store.search, prompt: "Search events and notes")
         .toolbar {
             ToolbarItemGroup {
-                if store.scope.showsMixedList {
-                    Picker("Range", selection: $store.range) {
-                        ForEach(Store.Range.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                } else {
-                    Picker("Sort", selection: $store.noteSort) {
-                        ForEach(Store.NoteSort.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.menu)
+                Picker("Range", selection: $store.range) {
+                    ForEach(Store.Range.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .pickerStyle(.menu)
 
                 Button {
                     focusTimer.toggle()
