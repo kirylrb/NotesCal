@@ -115,8 +115,7 @@ struct RowView: View {
                 Button {
                     store.toggleNoteCompleted(item)
                 } label: {
-                    Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isDone ? Color.secondary : priority.color)
+                    ChecklistCircle(isOn: isDone, color: isDone ? Color.secondary : priority.color)
                         .help(priority.title)
                 }
                 .buttonStyle(.plain)
@@ -125,8 +124,7 @@ struct RowView: View {
                 Button {
                     store.toggleReminderCompleted(item)
                 } label: {
-                    Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(item.color.opacity(isDone ? 0.6 : 1))
+                    ChecklistCircle(isOn: isDone, color: item.color.opacity(isDone ? 0.6 : 1))
                 }
                 .buttonStyle(.plain)
                 .frame(width: 22)
