@@ -95,9 +95,13 @@ final class Store: ObservableObject {
             }
         }
     }
-    @Published var range: Range = .month {
+    /// Timeline date range; remembered between launches.
+    @Published var range: Range = UserDefaults.standard.string(forKey: "NotesCal.range")
+        .flatMap(Range.init(rawValue:)) ?? .month {
         didSet {
-            if oldValue != range { Task { await loadEvents() } }
+            guard oldValue != range else { return }
+            UserDefaults.standard.set(range.rawValue, forKey: "NotesCal.range")
+            Task { await loadEvents() }
         }
     }
     /// Keys like "cal:Work" / "folder:Notes" that the user switched off.
