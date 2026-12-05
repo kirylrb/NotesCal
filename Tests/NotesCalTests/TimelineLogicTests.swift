@@ -224,3 +224,37 @@ struct NoteTextTests {
         #expect(NotesService.stripResidualMarkup("<p>a</p><br><br><br><br><p>b</p>") == "a\n\nb")
     }
 }
+
+@Suite("Notes smart folders")
+struct SmartFolderTests {
+    private func row(_ id: String, in folder: String, realFolder: String? = nil) -> NoteRow {
+        NoteRow(
+            id: id, title: id, modified: Date(timeIntervalSince1970: 0),
+            folder: folder, folderID: "f:" + folder, containerID: "f:" + (realFolder ?? folder)
+        )
+    }
+
+    @Test func smartFolderNotesAreNotDuplicated() {
+        let rows = [
+            row("a", in: "Notes"), row("b", in: "Work"),
+            row("a", in: "Smart", realFolder: "Notes"), row("b", in: "Smart", realFolder: "Work"),
+        ]
+        let split = TimelineLogic.splitSmartFolders(rows)
+        #expect(split.notes.map(\.id) == ["a", "b"])
+        #expect(split.notes.map(\.folder) == ["Notes", "Work"])
+        #expect(split.smartFolders == ["Smart": ["a", "b"]])
+    }
+
+    @Test func smartFolderListedFirstStillKeepsRealFolder() {
+        let rows = [row("a", in: "Smart", realFolder: "Notes"), row("a", in: "Notes")]
+        let split = TimelineLogic.splitSmartFolders(rows)
+        #expect(split.notes.map(\.folder) == ["Notes"])
+        #expect(split.smartFolders["Smart"] == ["a"])
+    }
+
+    @Test func realFoldersAreNotSmart() {
+        let split = TimelineLogic.splitSmartFolders([row("a", in: "Notes"), row("b", in: "Notes")])
+        #expect(split.smartFolders.isEmpty)
+        #expect(split.notes.count == 2)
+    }
+}

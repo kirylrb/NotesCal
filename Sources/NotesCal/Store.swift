@@ -41,6 +41,8 @@ final class Store: ObservableObject {
     @Published var events: [TimelineItem] = []
     @Published var notes: [TimelineItem] = []
     @Published var reminders: [TimelineItem] = []
+    /// Notes smart folder name → ids of the notes it currently shows.
+    @Published var smartFolders: [String: Set<String>] = [:]
     @Published var calendarSources: [SourceInfo] = []
     @Published var reminderSources: [SourceInfo] = []
     @Published var selection: String?
@@ -195,7 +197,9 @@ final class Store: ObservableObject {
 
     func loadNotes() async {
         do {
-            notes = try await notesService.fetchNotes().map(applyingDateOverride)
+            let snapshot = try await notesService.fetchNotes()
+            notes = snapshot.notes.map(applyingDateOverride)
+            smartFolders = snapshot.smartFolders
             notesIssue = nil
         } catch {
             notesIssue = error.localizedDescription
@@ -204,10 +208,15 @@ final class Store: ObservableObject {
 
     // MARK: - Unified timeline
 
+    /// Notes folders and smart folders together, by name (smart ones get a gear).
     var noteSources: [SourceInfo] {
-        Set(notes.map(\.container)).sorted().map {
+        let folders = Set(notes.map(\.container)).map {
             SourceInfo(key: "folder:" + $0, name: $0, color: .yellow)
         }
+        let smart = smartFolders.keys.map {
+            SourceInfo(key: "smart:" + $0, name: $0, color: .yellow, isSmartFolder: true)
+        }
+        return (folders + smart).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     func visibility(for key: String) -> Binding<Bool> {
@@ -238,6 +247,10 @@ final class Store: ObservableObject {
         return notes.filter { note in
             guard note.date >= w.start && note.date < w.end else { return false }
             if hidden.contains("folder:" + note.container) { return false }
+            // A smart folder switched off hides the notes it shows.
+            if smartFolders.contains(where: { hidden.contains("smart:" + $0.key) && $0.value.contains(note.sourceID) }) {
+                return false
+            }
             // A priority calendar switched off also hides notes with that priority.
             if hidden.contains("cal:" + notePriority(for: note).title) { return false }
             if hideCompleted && isNoteCompleted(note) { return false }

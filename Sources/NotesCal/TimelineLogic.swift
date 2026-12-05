@@ -88,6 +88,27 @@ enum TimelineLogic {
         cal.isDate(moved, inSameDayAs: real) ? nil : moved
     }
 
+    // MARK: - Notes folders
+
+    /// Splits Notes' folder listing into real notes and smart folders. A folder
+    /// is smart when any of its notes has another folder as its container; its
+    /// notes are dropped (they're listed under their real folder too) and kept
+    /// only as membership. Each note id is returned once.
+    static func splitSmartFolders(_ rows: [NoteRow]) -> (notes: [NoteRow], smartFolders: [String: Set<String>]) {
+        let smartIDs = Set(rows.filter { $0.containerID != $0.folderID }.map(\.folderID))
+        var smart: [String: Set<String>] = [:]
+        var seen = Set<String>()
+        var notes: [NoteRow] = []
+        for row in rows {
+            if smartIDs.contains(row.folderID) {
+                smart[row.folder, default: []].insert(row.id)
+            } else if seen.insert(row.id).inserted {
+                notes.append(row)
+            }
+        }
+        return (notes, smart)
+    }
+
     // MARK: - Drag payloads
 
     private static let itemPrefix = "notescal-item:"

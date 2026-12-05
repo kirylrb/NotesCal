@@ -59,7 +59,9 @@ struct SourceToggle: View {
 
     var body: some View {
         Toggle(source.name, isOn: store.visibility(for: source.key))
-            .toggleStyle(ColoredCheckboxStyle(color: source.color))
+            // Smart folders use a gear (as in Notes) in place of the checkbox.
+            .toggleStyle(ColoredCheckboxStyle(color: source.color, gear: source.isSmartFolder))
+            .help(source.isSmartFolder ? "Smart folder: shows notes from other folders" : "")
     }
 }
 
@@ -67,6 +69,8 @@ struct SourceToggle: View {
 /// calendar list in Apple's Calendar app.
 struct ColoredCheckboxStyle: ToggleStyle {
     let color: Color
+    /// Draw a gear (filled when on, outlined when off) instead of a box.
+    var gear = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -74,20 +78,27 @@ struct ColoredCheckboxStyle: ToggleStyle {
             configuration.isOn.toggle()
         } label: {
             HStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 3.5)
-                    .fill(configuration.isOn ? color : Color.clear)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 3.5)
-                            .strokeBorder(color, lineWidth: 1.5)
-                    }
-                    .overlay {
-                        if configuration.isOn {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.white)
+                if gear {
+                    Image(systemName: configuration.isOn ? "gearshape.fill" : "gearshape")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(configuration.isOn ? color : Color.secondary)
+                        .frame(width: 14, height: 14)
+                } else {
+                    RoundedRectangle(cornerRadius: 3.5)
+                        .fill(configuration.isOn ? color : Color.clear)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 3.5)
+                                .strokeBorder(color, lineWidth: 1.5)
                         }
-                    }
-                    .frame(width: 14, height: 14)
+                        .overlay {
+                            if configuration.isOn {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 14, height: 14)
+                }
                 configuration.label
                 Spacer(minLength: 0)
             }

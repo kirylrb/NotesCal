@@ -28,50 +28,77 @@ final class NotesService {
     // MARK: - Public API
 
     /// Fast bulk fetch of note metadata (no bodies). Bodies are loaded lazily.
-    func fetchNotes() async throws -> [TimelineItem] {
+    /// Smart folders list notes that also live in a real folder, so each note is
+    /// kept once (from its real folder) and smart folders come back as membership.
+    func fetchNotes() async throws -> NotesSnapshot {
         let d = try await run("""
         tell application "Notes"
             set allIds to {}
             set allNames to {}
             set allMods to {}
             set allFolders to {}
+            set allFolderIds to {}
+            set allContainerIds to {}
             repeat with f in folders
                 set fName to name of f
                 if fName is not "Recently Deleted" then
+                    set fId to id of f
                     set nIds to id of every note of f
                     set c to count of nIds
                     if c > 0 then
                         set allIds to allIds & nIds
                         set allNames to allNames & (name of every note of f)
                         set allMods to allMods & (modification date of every note of f)
+                        -- A note's container is its real folder, so in a smart folder
+                        -- it differs. Only "container of note id …" resolves (the bulk
+                        -- and folder-element forms fail), so check the folder's first note.
+                        set cId to fId
+                        try
+                            -- Two steps: "id of (container of …)" in one go also fails.
+                            set realFolder to container of note id (item 1 of nIds)
+                            set realId to id of realFolder
+                            if realId is not fId then set cId to realId
+                        end try
                         repeat c times
                             set end of allFolders to fName
+                            set end of allFolderIds to fId
+                            set end of allContainerIds to cId
                         end repeat
                     end if
                 end if
             end repeat
-            return {allIds, allNames, allMods, allFolders}
+            return {allIds, allNames, allMods, allFolders, allFolderIds, allContainerIds}
         end tell
         """)
 
-        guard d.numberOfItems >= 4 else { return [] }
+        guard d.numberOfItems >= 6 else { return NotesSnapshot(notes: [], smartFolders: [:]) }
         let ids = strings(d.atIndex(1))
         let names = strings(d.atIndex(2))
         let mods = dates(d.atIndex(3))
         let folders = strings(d.atIndex(4))
-        let count = min(ids.count, names.count, mods.count, folders.count)
+        let folderIDs = strings(d.atIndex(5))
+        let containerIDs = strings(d.atIndex(6))
+        let count = min(ids.count, names.count, mods.count, folders.count, folderIDs.count, containerIDs.count)
 
-        return (0..<count).map { i in
+        let rows = (0..<count).map { i in
+            NoteRow(
+                id: ids[i], title: names[i], modified: mods[i],
+                folder: folders[i], folderID: folderIDs[i], containerID: containerIDs[i]
+            )
+        }
+        let split = TimelineLogic.splitSmartFolders(rows)
+        let notes = split.notes.map { row in
             TimelineItem(
-                id: "note:\(ids[i])",
+                id: "note:\(row.id)",
                 kind: .note,
-                sourceID: ids[i],
-                title: names[i].isEmpty ? "Untitled note" : names[i],
-                date: mods[i],
-                container: folders[i],
+                sourceID: row.id,
+                title: row.title.isEmpty ? "Untitled note" : row.title,
+                date: row.modified,
+                container: row.folder,
                 color: .yellow
             )
         }
+        return NotesSnapshot(notes: notes, smartFolders: split.smartFolders)
     }
 
     func plaintext(ofNoteID id: String) async throws -> String {

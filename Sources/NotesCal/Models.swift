@@ -33,10 +33,28 @@ struct TimelineItem: Identifiable, Hashable {
 
 /// A calendar or notes folder shown as a toggle in the sidebar.
 struct SourceInfo: Identifiable, Hashable {
-    let key: String           // "cal:Work" or "folder:Notes"
+    let key: String           // "cal:Work", "rem:Groceries", "folder:Notes" or "smart:Recipes"
     let name: String
     let color: Color
+    var isSmartFolder = false
     var id: String { key }
+}
+
+/// One note as listed in one Notes folder (a note in a smart folder shows up
+/// again under its real folder, its `container`).
+struct NoteRow: Hashable {
+    let id: String
+    let title: String
+    let modified: Date
+    let folder: String
+    let folderID: String
+    let containerID: String
+}
+
+/// Notes (each once, in its real folder) plus smart folder name → note ids.
+struct NotesSnapshot {
+    var notes: [TimelineItem]
+    var smartFolders: [String: Set<String>]
 }
 
 struct DaySection: Identifiable {
