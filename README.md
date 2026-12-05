@@ -2,27 +2,79 @@
 
 A native SwiftUI macOS app that shows Apple Calendar events and Apple Notes in one timeline.
 
-## Build and run
+## Build and run (this Mac)
 
 Targets macOS 27 Golden Gate on Apple silicon. Needs the macOS 27 SDK (Xcode or the matching Command Line Tools).
 
-    chmod +x build.sh
-    ./build.sh --run
+```bash
+chmod +x build.sh
+./build.sh --run
+```
 
-Optional Developer ID / distribution identity:
+The default build uses an **ad-hoc signature** (`codesign -s -`). No Apple Developer account is required. The app runs on the machine that built it.
 
-    export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
-    ./build.sh
+Optional Developer ID / distribution identity (paid Apple Developer Program):
+
+```bash
+export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+./build.sh
+# then notarize with notarytool / altool as usual
+```
 
 On first launch macOS asks for permissions as needed:
 
 - **Calendars** — EventKit (timeline + create / edit / delete events).
-- **Automation → Notes** — AppleScript to list, open, create, edit, and delete notes.
+- **Automation → Notes** — AppleScript to list, open, create, and delete notes (edit existing notes in the Notes app).
 - **Notifications** — only when you start the focus timer.
 
-If you miss a prompt, enable it in System Settings → Privacy & Security.
-To reset Apple Events prompts: `tccutil reset AppleEvents com.example.NotesCal`  
+If you miss a prompt, enable it in **System Settings → Privacy & Security**.  
+To reset Apple Events prompts:
+
+```bash
+tccutil reset AppleEvents com.example.NotesCal
+```
+
 (after you change the bundle ID, use that ID instead).
+
+---
+
+## Run on another Mac (no Developer account)
+
+Ad-hoc signed apps are blocked by Gatekeeper when they leave the build machine. There is no free notarization path, so use one of the two workarounds below.
+
+### Option A — Give the recipient the pre-built `.app` (quickest for demos)
+
+1. Copy `build/NotesCal.app` (or a zip of it) to the other Mac.
+2. In Terminal on the **target** Mac:
+
+   ```bash
+   xattr -cr /path/to/NotesCal.app
+   ```
+
+   This removes the `com.apple.quarantine` flag that Gatekeeper uses to reject downloaded/copied apps.
+
+3. **Do not double-click the first time.**  
+   Right-click (or Control-click) the app → **Open**.  
+   Confirm the dialog.  
+   If macOS still blocks it, open **System Settings → Privacy & Security**, scroll to the message about NotesCal, and click **Open Anyway**.
+
+4. Grant Calendar and Automation permissions when the app asks.
+
+The app is still signed (ad-hoc + Hardened Runtime + the same entitlements). After the quarantine flag is cleared and the user has explicitly allowed it once, subsequent launches work normally.
+
+### Option B — Build from source on the target Mac (most reliable)
+
+```bash
+# on the other Mac
+git clone <your-repo>   # or copy the whole project folder
+cd NotesCal
+chmod +x build.sh
+./build.sh --run
+```
+
+Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper treats it as a local development build and it runs without the quarantine dance.
+
+---
 
 ## What it does
 
@@ -30,7 +82,8 @@ To reset Apple Events prompts: `tccutil reset AppleEvents com.example.NotesCal`
 - **All notes** view: every note regardless of date, by folder, sort by recent or title.
 - Filters, calendar/folder toggles, date ranges (including year), search.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
-- **Edit / create / delete** events (EventKit) and notes (Notes AppleScript).
+- **Edit / create / delete** events (EventKit).
+- **Create / delete** notes; open existing notes in the Notes app to edit them (no in-app note editor).
 - **Focus timer**: 🍅 next to the date range starts a focus timer; duration, sound, and sound repeats are in **Settings…** (⌘,). Selecting a sound previews it.
 - Related notes/events by title overlap; “Open in Notes / Calendar”.
 
@@ -42,7 +95,8 @@ Calendar and note content are accessed only on your Mac. The app does not upload
 
 | Path | Calendar + Notes | Notes |
 | --- | --- | --- |
-| **Developer ID + notarization** (recommended for full app) | Yes | Yes (sandbox + Notes temporary exception + user Automation grant) |
+| **Ad-hoc + Gatekeeper bypass** (this repo’s default, free) | Yes | Yes (sandbox + Notes temporary exception + user Automation grant) |
+| **Developer ID + notarization** (recommended for public download) | Yes | Yes |
 | **Mac App Store** | Calendar: yes | **High rejection risk** — Apple often disallows temporary Apple-event exceptions to system Notes; no public Notes read API |
 
 This project is prepared for **direct distribution** while keeping full Notes functionality:
@@ -55,7 +109,16 @@ This project is prepared for **direct distribution** while keeping full Notes fu
 - Hardened Runtime in `build.sh`
 - Privacy policy template
 
-**Still required from you before shipping:** real bundle ID, Apple Developer account signing, notarization (or MAS archive without Notes), privacy policy URL, screenshots / listing, and testing on target macOS.
+**Still required from you before shipping a notarized build:** real bundle ID, Apple Developer account signing, notarization, privacy policy URL, screenshots / listing, and testing on target macOS.
+
+### Why ad-hoc alone is not enough for other Macs
+
+macOS Gatekeeper requires either:
+
+- a **Developer ID** signature + successful **notarization**, or  
+- the user to explicitly clear quarantine (`xattr -cr`) and approve the app once.
+
+There is no free Apple service that notarizes ad-hoc binaries. That is why the README documents the two free workarounds above.
 
 ## How the data is read
 

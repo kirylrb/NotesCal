@@ -191,8 +191,6 @@ struct NoteDetail: View {
                     .buttonStyle(.glass)
                     .help("Priority")
 
-                    Button("Edit") { store.noteBeingEdited = item }
-                        .buttonStyle(.glass)
                     Button("Open in Notes") { store.openInNotes(item) }
                         .buttonStyle(.glassProminent)
                     Button("Delete", role: .destructive) {

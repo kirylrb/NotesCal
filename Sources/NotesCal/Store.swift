@@ -122,7 +122,6 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(hideNotesInTimeline, forKey: Self.hideNotesInTimelineKey) }
     }
     @Published var eventBeingEdited: TimelineItem?
-    @Published var noteBeingEdited: TimelineItem?
     @Published var showingNewEvent = false
     @Published var showingNewNote = false
     @Published var itemPendingDelete: TimelineItem?
@@ -477,15 +476,6 @@ final class Store: ObservableObject {
             selection = newID
         } else if let match = events.first(where: { $0.sourceID == item.sourceID }) {
             selection = match.id
-        }
-    }
-
-    func updateNote(_ item: TimelineItem, title: String, body: String) async throws {
-        try await notesService.updateNote(id: item.sourceID, title: title, body: body)
-        await loadNotes()
-        contentRevision += 1
-        if let updated = notes.first(where: { $0.sourceID == item.sourceID }) {
-            selection = updated.id
         }
     }
 
