@@ -18,6 +18,7 @@ struct TimelineList: View {
                         }
                         ForEach(section.items) { item in
                             RowView(item: item).tag(item.id)
+                                .listRowSeparator(.visible)
                                 .onDrag {
                                     store.draggedItemID = item.id
                                     return NSItemProvider(object: Store.dragPayload(for: item) as NSString)
@@ -25,15 +26,15 @@ struct TimelineList: View {
                                 .dayDropTarget(section.day, row: item)
                         }
                     } header: {
-                        Text(Self.title(for: section.day))
-                            .foregroundStyle(store.dropTargetDay == section.day ? Color.accentColor : .secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        DayHeader(day: section.day, count: section.items.count,
+                                  isTargeted: store.dropTargetDay == section.day)
                             .contentShape(Rectangle())
                             .dayDropTarget(section.day)
                             .id(section.day)
                     }
                 }
             }
+            .listStyle(.inset)
             .onChange(of: store.events.count) { scrollToToday(proxy) }
             .onChange(of: store.notes.count) { scrollToToday(proxy) }
             .onChange(of: store.range) { scrollToToday(proxy) }
@@ -47,13 +48,41 @@ struct TimelineList: View {
         }
     }
 
-    static func title(for day: Date) -> String {
+}
+
+/// Todoist-style day header: bold relative day ("Today"), the date in a lighter
+/// weight and the number of items; a hairline under it.
+private struct DayHeader: View {
+    let day: Date
+    let count: Int
+    let isTargeted: Bool
+
+    private var name: String {
         let cal = Calendar.current
-        let label = day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-        if cal.isDateInToday(day) { return "Today · " + label }
-        if cal.isDateInTomorrow(day) { return "Tomorrow · " + label }
-        if cal.isDateInYesterday(day) { return "Yesterday · " + label }
-        return label
+        if cal.isDateInToday(day) { return "Today" }
+        if cal.isDateInTomorrow(day) { return "Tomorrow" }
+        if cal.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(name)
+                    .font(.headline)
+                    .foregroundStyle(isTargeted ? Color.accentColor : .primary)
+                Text(day.formatted(.dateTime.day().month(.abbreviated)))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            Divider()
+        }
+        .padding(.top, 8)
     }
 }
 
@@ -117,6 +146,9 @@ extension View {
     }
 }
 
+/// Timeline row, Todoist-style: a round priority-colored checkbox (or a color
+/// bar for events), the title, a small meta line (time, place, repeat) and the
+/// list/calendar/folder on the right. System fonts, colors and SF Symbols.
 struct RowView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var textAppearance: TextAppearance
@@ -124,78 +156,95 @@ struct RowView: View {
 
     private var isDone: Bool { store.isDone(item) }
 
-    private var subtitle: String {
+    /// Notes: priority color. Reminders and events: their list's or calendar's color.
+    private var tint: Color {
+        item.kind == .note ? store.notePriority(for: item).color : item.color
+    }
+
+    /// Open reminder whose due time has passed (shown in red, as Todoist marks overdue).
+    private var isOverdue: Bool {
+        guard item.kind == .reminder, !item.isCompleted else { return false }
+        return item.isAllDay
+            ? Calendar.current.startOfDay(for: item.date) < Calendar.current.startOfDay(for: Date())
+            : item.date < Date()
+    }
+
+    private var timeText: String? {
         switch item.kind {
         case .event:
-            if let loc = item.location, !loc.isEmpty { return "\(item.container) · \(loc)" }
-            return item.container
-        case .note:
-            return "Note · \(item.container)"
+            if item.isAllDay { return "All day" }
+            let start = item.date.formatted(date: .omitted, time: .shortened)
+            guard let end = item.endDate else { return start }
+            return start + " – " + end.formatted(date: .omitted, time: .shortened)
         case .reminder:
-            return "Reminder · \(item.container)"
+            return item.isAllDay ? nil : item.date.formatted(date: .omitted, time: .shortened)
+        case .note:
+            return item.date.formatted(date: .omitted, time: .shortened)
         }
     }
 
-    private var trailingLabel: String {
-        if item.kind == .event && item.isAllDay { return "All day" }
-        if item.kind == .reminder && item.isAllDay { return "" }
-        return item.date.formatted(date: .omitted, time: .shortened)
+    private var timeSymbol: String {
+        switch item.kind {
+        case .event: return "clock"
+        case .reminder: return "bell"
+        case .note: return item.originalDate == nil ? "pencil" : "arrow.right"
+        }
+    }
+
+    private var containerSymbol: String {
+        switch item.kind {
+        case .event: return "calendar"
+        case .reminder: return "list.bullet"
+        case .note: return "note.text"
+        }
+    }
+
+    /// First line of an event's or reminder's notes, like Todoist's description line.
+    private var descriptionLine: String? {
+        guard item.kind != .note,
+              let first = item.detailText?
+                .split(whereSeparator: \.isNewline).first?
+                .trimmingCharacters(in: .whitespaces),
+              !first.isEmpty else { return nil }
+        return first
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            if item.kind == .note {
-                let priority = store.notePriority(for: item)
-                Button {
-                    store.toggleNoteCompleted(item)
-                } label: {
-                    ChecklistCircle(isOn: isDone, color: isDone ? Color.secondary : priority.color)
-                        .help(priority.title)
-                }
-                .buttonStyle(.plain)
-                .frame(width: 22)
-            } else if item.kind == .reminder {
-                Button {
-                    store.toggleReminderCompleted(item)
-                } label: {
-                    ChecklistCircle(isOn: isDone, color: item.color.opacity(isDone ? 0.6 : 1))
-                }
-                .buttonStyle(.plain)
-                .frame(width: 22)
-                .help(isDone ? "Mark not done in Reminders" : "Mark done in Reminders")
-            } else {
-                Image(systemName: isDone ? "checkmark.circle.fill" : "calendar")
-                    .foregroundStyle(item.color.opacity(isDone ? 0.6 : 1))
-                    .frame(width: 22)
-                    .help(isDone ? "Done (event has ended)" : "")
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(item.title)
-                        .font(.system(size: textAppearance.bodyFontSize))
-                        .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            leading
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.system(size: textAppearance.bodyFontSize))
+                    .lineLimit(2)
+                    .strikethrough(isDone, color: .secondary)
+                    .foregroundStyle(isDone ? .secondary : .primary)
+                    .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+
+                if let descriptionLine {
+                    Text(descriptionLine)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .strikethrough(isDone)
-                        .foregroundStyle(isDone ? .secondary : .primary)
-                    if item.isRecurring {
-                        Image(systemName: "repeat")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .help("Repeating event")
-                            .accessibilityLabel("Repeating")
-                    }
                 }
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+
+                meta
             }
-            Spacer()
-            Text(trailingLabel)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 8)
+
+            Label {
+                Text(item.container).lineLimit(1)
+            } icon: {
+                Image(systemName: containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 5)
+        .opacity(isDone ? 0.75 : 1)
         .contextMenu {
             if item.kind == .note, let real = item.originalDate {
                 Button("Reset to Edit Date (\(real.formatted(date: .abbreviated, time: .omitted)))") {
@@ -204,5 +253,82 @@ struct RowView: View {
             }
         }
     }
+
+    @ViewBuilder private var leading: some View {
+        switch item.kind {
+        case .note:
+            Button {
+                store.toggleNoteCompleted(item)
+            } label: {
+                TodoCircle(isOn: isDone, color: tint)
+            }
+            .buttonStyle(.plain)
+            .help(store.notePriority(for: item).title)
+            .accessibilityLabel(isDone ? "Mark not done" : "Mark done")
+        case .reminder:
+            Button {
+                store.toggleReminderCompleted(item)
+            } label: {
+                TodoCircle(isOn: isDone, color: tint)
+            }
+            .buttonStyle(.plain)
+            .help(isDone ? "Mark not done in Reminders" : "Mark done in Reminders")
+            .accessibilityLabel(isDone ? "Mark not done" : "Mark done")
+        case .event:
+            // Events aren't tasks: a calendar-colored bar, like calendar items in Todoist.
+            Capsule()
+                .fill(tint.opacity(isDone ? 0.4 : 1))
+                .frame(width: 4, height: 18)
+                .frame(width: 18)
+                .help(isDone ? "Done (event has ended)" : item.container)
+        }
+    }
+
+    private var meta: some View {
+        HStack(spacing: 10) {
+            if let timeText {
+                Label(timeText, systemImage: timeSymbol)
+                    .foregroundStyle(isOverdue ? Color.red : Color.secondary)
+            }
+            if let loc = item.location, !loc.isEmpty {
+                Label(loc, systemImage: "mappin")
+                    .lineLimit(1)
+            }
+            if item.isRecurring {
+                Image(systemName: "repeat")
+                    .help("Repeating event")
+                    .accessibilityLabel("Repeating")
+            }
+            if item.kind == .note {
+                Label(store.notePriority(for: item).title, systemImage: "flag")
+                    .foregroundStyle(tint)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .labelStyle(.titleAndIcon)
+        .imageScale(.small)
+    }
 }
 
+/// Todoist-style round checkbox: a ring in the priority/list color with a light
+/// tint inside; filled with a white checkmark when done.
+struct TodoCircle: View {
+    let isOn: Bool
+    let color: Color
+    var size: CGFloat = 18
+
+    var body: some View {
+        ZStack {
+            Circle().fill(isOn ? color : color.opacity(0.12))
+            Circle().strokeBorder(color, lineWidth: 1.5)
+            if isOn {
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.5, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+    }
+}
