@@ -602,6 +602,31 @@ final class Store: ObservableObject {
         showingNewNote = false
     }
 
+    /// Done items (completed notes, ended events) are deleted right away;
+    /// anything else asks for confirmation first.
+    func requestDelete(_ item: TimelineItem) {
+        let isDone = item.kind == .note ? isNoteCompleted(item) : item.hasEnded
+        if isDone {
+            performDelete(item)
+        } else {
+            itemPendingDelete = item
+        }
+    }
+
+    func performDelete(_ item: TimelineItem) {
+        Task {
+            do {
+                try await deleteItem(item)
+            } catch {
+                if item.kind == .event {
+                    calendarIssue = error.localizedDescription
+                } else {
+                    notesIssue = error.localizedDescription
+                }
+            }
+        }
+    }
+
     func deleteItem(_ item: TimelineItem) async throws {
         switch item.kind {
         case .event:

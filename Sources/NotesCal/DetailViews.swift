@@ -73,6 +73,10 @@ struct EventDetail: View {
                 }
                 Text(item.title).font(.largeTitle.bold())
                 Label(whenText, systemImage: "clock")
+                if item.hasEnded {
+                    Label("Done", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
                 if let loc = item.location, !loc.isEmpty {
                     Label(loc, systemImage: "mappin.and.ellipse")
                 }
@@ -100,7 +104,7 @@ struct EventDetail: View {
                     }
                     .buttonStyle(.glass)
                     Button("Delete", role: .destructive) {
-                        store.itemPendingDelete = item
+                        store.requestDelete(item)
                     }
                     .buttonStyle(.glass)
                 }
@@ -206,7 +210,7 @@ struct NoteDetail: View {
                         .buttonStyle(.glassProminent)
                         .help("Edit this note in Notes")
                     Button("Delete", role: .destructive) {
-                        store.itemPendingDelete = item
+                        store.requestDelete(item)
                     }
                     .buttonStyle(.glass)
                 }

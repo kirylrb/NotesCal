@@ -101,17 +101,7 @@ struct ContentView: View {
         ) {
             Button("Delete", role: .destructive) {
                 if let item = store.itemPendingDelete {
-                    Task {
-                        do {
-                            try await store.deleteItem(item)
-                        } catch {
-                            if item.kind == .event {
-                                store.calendarIssue = error.localizedDescription
-                            } else {
-                                store.notesIssue = error.localizedDescription
-                            }
-                        }
-                    }
+                    store.performDelete(item)
                 }
             }
             Button("Cancel", role: .cancel) {

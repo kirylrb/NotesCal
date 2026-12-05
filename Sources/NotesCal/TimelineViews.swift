@@ -110,8 +110,12 @@ struct RowView: View {
     let item: TimelineItem
     var showsDate = false
 
-    private var isCompletedNote: Bool {
-        item.kind == .note && store.isNoteCompleted(item)
+    /// Notes the user marked done, and calendar events that have already ended.
+    private var isDone: Bool {
+        switch item.kind {
+        case .note: return store.isNoteCompleted(item)
+        case .event: return item.hasEnded
+        }
     }
 
     private var subtitle: String {
@@ -140,24 +144,25 @@ struct RowView: View {
                 Button {
                     store.toggleNoteCompleted(item)
                 } label: {
-                    Image(systemName: isCompletedNote ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isCompletedNote ? Color.secondary : priority.color)
+                    Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isDone ? Color.secondary : priority.color)
                         .help(priority.title)
                 }
                 .buttonStyle(.plain)
                 .frame(width: 22)
             } else {
-                Image(systemName: "calendar")
-                    .foregroundStyle(item.color)
+                Image(systemName: isDone ? "checkmark.circle.fill" : "calendar")
+                    .foregroundStyle(item.color.opacity(isDone ? 0.6 : 1))
                     .frame(width: 22)
+                    .help(isDone ? "Done (event has ended)" : "")
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.system(size: textAppearance.bodyFontSize))
                     .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
                     .lineLimit(1)
-                    .strikethrough(isCompletedNote)
-                    .foregroundStyle(isCompletedNote ? .secondary : .primary)
+                    .strikethrough(isDone)
+                    .foregroundStyle(isDone ? .secondary : .primary)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
