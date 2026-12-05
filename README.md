@@ -127,6 +127,7 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 | Source | API |
 | --- | --- |
 | Calendar | EventKit (`EKEventStore`) |
+| Reminders | EventKit, same store (`ReminderService.swift`) |
 | Notes | Notes.app AppleScript via `NSAppleScript` (no public Notes framework) |
 
 ## Known limitations
@@ -145,7 +146,11 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 | App entry | `NotesCalApp.swift` |
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
 | Services | `CalendarService.swift`, `NotesService.swift` |
-| Models | `Models.swift` |
+| Models | `Models.swift`, `TimelineLogic.swift` (pure date/order/drag rules, unit-tested) |
 | Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `NewItemSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
 
 **Text size:** ⌘+ / ⌘- / ⌘0 (View menu). Applies to note bodies, event notes, and list titles.
+
+## Tests
+
+Unit tests for the timeline logic live in `Tests/NotesCalTests` (Swift Testing) and run on GitHub Actions for every push and pull request to `main` (`.github/workflows/swift.yml`, on the `xcode-27` runner for the macOS 27 SDK). The local build (`build.sh`, the commit hooks) doesn't run them; run `swift test` yourself if you want to.

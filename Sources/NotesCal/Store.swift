@@ -145,23 +145,7 @@ final class Store: ObservableObject {
     // MARK: - Loading
 
     var window: (start: Date, end: Date) {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
-        if range == .thisYear {
-            let year = cal.component(.year, from: today)
-            let start = cal.date(from: DateComponents(year: year, month: 1, day: 1))!
-            let end = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!
-            return (start, end)
-        }
-        if range == .allTime {
-            // Wide EventKit window (avoids unbounded queries).
-            let start = cal.date(byAdding: .year, value: -40, to: today)!
-            let end = cal.date(byAdding: .year, value: 10, to: today)!
-            return (start, end)
-        }
-        let start = cal.date(byAdding: .day, value: -(range.daysBack ?? 0), to: today)!
-        let end = cal.date(byAdding: .day, value: (range.daysForward ?? 0) + 1, to: today)!
-        return (start, end)
+        TimelineLogic.window(for: range, today: Date(), calendar: .current)
     }
 
     func refresh() async {
@@ -274,32 +258,17 @@ final class Store: ObservableObject {
             .filter { matchesSearch($0) }
     }
 
-    /// Sort: note priority first among notes, all-day first, then by date.
-    private func compareForTimeline(_ a: TimelineItem, _ b: TimelineItem) -> Bool {
-        if a.kind == .note && b.kind == .note {
-            let pa = notePriority(for: a).rawValue
-            let pb = notePriority(for: b).rawValue
-            if pa != pb { return pa < pb }
-        }
-        if a.isAllDay != b.isAllDay { return a.isAllDay }
-        return a.date < b.date
-    }
 
     /// Day-grouped list for Timeline.
     var sections: [DaySection] {
-        let cal = Calendar.current
-        let w = window
-        var grouped = Dictionary(grouping: mixedVisibleItems) { cal.startOfDay(for: $0.date) }
-
-        let today = cal.startOfDay(for: Date())
-        if search.isEmpty, grouped[today] == nil, today >= w.start, today < w.end {
-            grouped[today] = []
-        }
-
-        return grouped.keys.sorted().map { day in
-            let sorted = grouped[day]!.sorted { compareForTimeline($0, $1) }
-            return DaySection(day: day, items: sorted)
-        }
+        TimelineLogic.daySections(
+            mixedVisibleItems,
+            window: window,
+            today: Date(),
+            includeEmptyToday: search.isEmpty,
+            calendar: .current,
+            priority: notePriority(for:)
+        )
     }
 
     func item(withID id: String?) -> TimelineItem? {
@@ -486,10 +455,9 @@ final class Store: ObservableObject {
     /// Notes dropped on a sidebar priority calendar become events in that priority's calendar.
     func handlePriorityDrop(_ payloads: [String], onto p: NotePriority) -> Bool {
         dropTargetPriority = nil
-        let items = payloads.compactMap { payload -> TimelineItem? in
-            guard payload.hasPrefix(Self.dragPrefix) else { return nil }
-            return item(withID: String(payload.dropFirst(Self.dragPrefix.count)))
-        }.filter { $0.kind == .note }
+        let items = payloads
+            .compactMap { TimelineLogic.itemID(fromDragPayload: $0).flatMap(item(withID:)) }
+            .filter { $0.kind == .note }
         guard !items.isEmpty else { return false }
         for note in items { setNotePriority(p, for: note) }
         return true
@@ -497,14 +465,11 @@ final class Store: ObservableObject {
 
     // MARK: - Drag and drop
 
-    private static let dragPrefix = "notescal-item:"
-
-    private static let priorityDragPrefix = "notescal-priority:"
 
     /// What a timeline row puts on the drag pasteboard.
-    static func dragPayload(for item: TimelineItem) -> String { dragPrefix + item.id }
+    static func dragPayload(for item: TimelineItem) -> String { TimelineLogic.dragPayload(for: item) }
     /// What a sidebar priority calendar row puts on the drag pasteboard.
-    static func dragPayload(for p: NotePriority) -> String { priorityDragPrefix + String(p.rawValue) }
+    static func dragPayload(for p: NotePriority) -> String { TimelineLogic.dragPayload(for: p) }
 
     func setDropTarget(_ day: Date, targeted: Bool) {
         let n = max(0, (dropTargetCounts[day] ?? 0) + (targeted ? 1 : -1))
@@ -519,18 +484,12 @@ final class Store: ObservableObject {
     func handleDrop(_ payloads: [String], onto day: Date, row: TimelineItem? = nil) -> Bool {
         dropTargetCounts = [:]
         dropTargetDay = nil
-        if let raw = payloads.lazy.compactMap({ p -> Int? in
-            guard p.hasPrefix(Self.priorityDragPrefix) else { return nil }
-            return Int(p.dropFirst(Self.priorityDragPrefix.count))
-        }).first, let priority = NotePriority(rawValue: raw) {
+        if let priority = payloads.lazy.compactMap(TimelineLogic.priority(fromDragPayload:)).first {
             guard let row, row.kind == .note else { return false }
             setNotePriority(priority, for: row)
             return true
         }
-        let items = payloads.compactMap { p -> TimelineItem? in
-            guard p.hasPrefix(Self.dragPrefix) else { return nil }
-            return item(withID: String(p.dropFirst(Self.dragPrefix.count)))
-        }
+        let items = payloads.compactMap { TimelineLogic.itemID(fromDragPayload: $0).flatMap(item(withID:)) }
         guard !items.isEmpty else { return false }
         Task {
             for item in items { await move(item, toDay: day) }
@@ -542,8 +501,7 @@ final class Store: ObservableObject {
     /// date override) to another day, keeping its time of day.
     func move(_ item: TimelineItem, toDay day: Date) async {
         let cal = Calendar.current
-        let target = cal.startOfDay(for: day)
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: item.date), to: target).day ?? 0
+        let days = TimelineLogic.dayOffset(from: item.date, to: day, calendar: cal)
         guard days != 0 else { return }
 
         switch item.kind {
@@ -577,13 +535,10 @@ final class Store: ObservableObject {
 
     /// Sets (or, when it lands back on the real edit day, clears) a note's date override.
     func setNoteDate(_ note: TimelineItem, to date: Date) {
-        let real = note.originalDate ?? note.date
         var next = noteDateOverrides
-        if Calendar.current.isDate(date, inSameDayAs: real) {
-            next.removeValue(forKey: note.sourceID)
-        } else {
-            next[note.sourceID] = date.timeIntervalSince1970
-        }
+        next[note.sourceID] = TimelineLogic.noteDateOverride(
+            realEditDate: note.originalDate ?? note.date, moved: date, calendar: .current
+        )?.timeIntervalSince1970
         noteDateOverrides = next
         notes = notes.map { $0.sourceID == note.sourceID ? applyingDateOverride(restoringOriginal($0)) : $0 }
         contentRevision += 1
@@ -663,16 +618,19 @@ final class Store: ObservableObject {
         showingNewNote = false
     }
 
-    /// Done items (completed notes, ended events) are deleted right away;
+    /// Notes marked done, checked-off reminders, and events that have ended.
+    func isDone(_ item: TimelineItem) -> Bool {
+        switch item.kind {
+        case .note: return isNoteCompleted(item)
+        case .event: return item.hasEnded
+        case .reminder: return item.isCompleted
+        }
+    }
+
+    /// Done items (completed notes, ended events, checked-off reminders) are deleted right away;
     /// anything else asks for confirmation first.
     func requestDelete(_ item: TimelineItem) {
-        let isDone: Bool
-        switch item.kind {
-        case .note: isDone = isNoteCompleted(item)
-        case .event: isDone = item.hasEnded
-        case .reminder: isDone = item.isCompleted
-        }
-        if isDone {
+        if isDone(item) {
             performDelete(item)
         } else {
             itemPendingDelete = item

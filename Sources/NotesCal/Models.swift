@@ -89,8 +89,10 @@ enum NotePriority: Int, CaseIterable, Codable, Identifiable, Hashable {
 
 extension TimelineItem {
     /// Events only: true once the event's end (or start, if it has no end) is in the past.
-    var hasEnded: Bool {
-        kind == .event && (endDate ?? date) <= Date()
+    var hasEnded: Bool { hasEnded(at: Date()) }
+
+    func hasEnded(at now: Date) -> Bool {
+        kind == .event && (endDate ?? date) <= now
     }
 
     /// Copy with a different date (TimelineItem.date is immutable).

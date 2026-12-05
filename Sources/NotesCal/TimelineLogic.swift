@@ -1,0 +1,109 @@
+import Foundation
+
+/// Pure date, ordering and drag-payload rules behind the timeline. Kept free of
+/// EventKit, Notes and UI state so they can be unit-tested (Tests/NotesCalTests).
+enum TimelineLogic {
+    // MARK: - Date window
+
+    /// Start (inclusive) and end (exclusive) of the timeline for a range.
+    static func window(for range: Store.Range, today now: Date, calendar cal: Calendar) -> (start: Date, end: Date) {
+        let today = cal.startOfDay(for: now)
+        switch range {
+        case .thisYear:
+            let year = cal.component(.year, from: today)
+            let start = cal.date(from: DateComponents(year: year, month: 1, day: 1))!
+            let end = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1))!
+            return (start, end)
+        case .allTime:
+            // Wide EventKit window (avoids unbounded queries).
+            let start = cal.date(byAdding: .year, value: -40, to: today)!
+            let end = cal.date(byAdding: .year, value: 10, to: today)!
+            return (start, end)
+        default:
+            let start = cal.date(byAdding: .day, value: -(range.daysBack ?? 0), to: today)!
+            let end = cal.date(byAdding: .day, value: (range.daysForward ?? 0) + 1, to: today)!
+            return (start, end)
+        }
+    }
+
+    // MARK: - Grouping and order
+
+    /// Within a day: notes by priority among themselves, then all-day first, then by time.
+    static func precedes(
+        _ a: TimelineItem, _ b: TimelineItem, priority: (TimelineItem) -> NotePriority
+    ) -> Bool {
+        if a.kind == .note && b.kind == .note {
+            let pa = priority(a).rawValue
+            let pb = priority(b).rawValue
+            if pa != pb { return pa < pb }
+        }
+        if a.isAllDay != b.isAllDay { return a.isAllDay }
+        return a.date < b.date
+    }
+
+    /// Items grouped into sorted day sections. With `includeEmptyToday`, today
+    /// gets a section even with nothing in it (when it lies in the window).
+    static func daySections(
+        _ items: [TimelineItem],
+        window: (start: Date, end: Date),
+        today now: Date,
+        includeEmptyToday: Bool,
+        calendar cal: Calendar,
+        priority: (TimelineItem) -> NotePriority
+    ) -> [DaySection] {
+        var grouped = Dictionary(grouping: items) { cal.startOfDay(for: $0.date) }
+        let today = cal.startOfDay(for: now)
+        if includeEmptyToday, grouped[today] == nil, today >= window.start, today < window.end {
+            grouped[today] = []
+        }
+        return grouped.keys.sorted().map { day in
+            DaySection(day: day, items: grouped[day]!.sorted { precedes($0, $1, priority: priority) })
+        }
+    }
+
+    // MARK: - Moving by days
+
+    /// Whole calendar days from `date`'s day to `day`'s day (DST-safe).
+    static func dayOffset(from date: Date, to day: Date, calendar cal: Calendar) -> Int {
+        cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: day)).day ?? 0
+    }
+
+    /// Date components moved by whole days, keeping their granularity:
+    /// date-only components stay date-only, timed ones keep hour and minute.
+    static func shift(_ comps: DateComponents?, byDays days: Int, calendar cal: Calendar) -> DateComponents? {
+        guard let comps else { return nil }
+        guard let date = cal.date(from: comps),
+              let moved = cal.date(byAdding: .day, value: days, to: date) else { return comps }
+        let units: Set<Calendar.Component> = comps.hour == nil
+            ? [.year, .month, .day]
+            : [.year, .month, .day, .hour, .minute]
+        var result = cal.dateComponents(units, from: moved)
+        result.timeZone = comps.timeZone
+        return result
+    }
+
+    /// The date to store for a note moved to `moved`; nil when that is back on
+    /// the day it was really edited (the override is then cleared).
+    static func noteDateOverride(realEditDate real: Date, moved: Date, calendar cal: Calendar) -> Date? {
+        cal.isDate(moved, inSameDayAs: real) ? nil : moved
+    }
+
+    // MARK: - Drag payloads
+
+    private static let itemPrefix = "notescal-item:"
+    private static let priorityPrefix = "notescal-priority:"
+
+    static func dragPayload(for item: TimelineItem) -> String { itemPrefix + item.id }
+    static func dragPayload(for p: NotePriority) -> String { priorityPrefix + String(p.rawValue) }
+
+    /// Timeline item id from a drag payload; nil for anything else (e.g. text from other apps).
+    static func itemID(fromDragPayload payload: String) -> String? {
+        payload.hasPrefix(itemPrefix) ? String(payload.dropFirst(itemPrefix.count)) : nil
+    }
+
+    static func priority(fromDragPayload payload: String) -> NotePriority? {
+        guard payload.hasPrefix(priorityPrefix),
+              let raw = Int(payload.dropFirst(priorityPrefix.count)) else { return nil }
+        return NotePriority(rawValue: raw)
+    }
+}

@@ -45,8 +45,8 @@ extension CalendarService {
     /// Shifts the due (and start) date by whole days, keeping the time, if any.
     func moveReminder(id: String, byDays days: Int) throws {
         let reminder = try findReminder(id)
-        reminder.dueDateComponents = Self.shift(reminder.dueDateComponents, byDays: days)
-        reminder.startDateComponents = Self.shift(reminder.startDateComponents, byDays: days)
+        reminder.dueDateComponents = TimelineLogic.shift(reminder.dueDateComponents, byDays: days, calendar: .current)
+        reminder.startDateComponents = TimelineLogic.shift(reminder.startDateComponents, byDays: days, calendar: .current)
         try store.save(reminder, commit: true)
     }
 
@@ -81,19 +81,5 @@ extension CalendarService {
         )
         item.isCompleted = reminder.isCompleted
         return item
-    }
-
-    private static func shift(_ comps: DateComponents?, byDays days: Int) -> DateComponents? {
-        guard let comps else { return nil }
-        let cal = Calendar.current
-        guard let date = cal.date(from: comps),
-              let moved = cal.date(byAdding: .day, value: days, to: date) else { return comps }
-        // Keep the original granularity: date-only reminders stay date-only.
-        let units: Set<Calendar.Component> = comps.hour == nil
-            ? [.year, .month, .day]
-            : [.year, .month, .day, .hour, .minute]
-        var result = cal.dateComponents(units, from: moved)
-        result.timeZone = comps.timeZone
-        return result
     }
 }

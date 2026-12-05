@@ -88,14 +88,7 @@ struct RowView: View {
     @EnvironmentObject var textAppearance: TextAppearance
     let item: TimelineItem
 
-    /// Notes the user marked done, checked-off reminders, and events that have ended.
-    private var isDone: Bool {
-        switch item.kind {
-        case .note: return store.isNoteCompleted(item)
-        case .event: return item.hasEnded
-        case .reminder: return item.isCompleted
-        }
-    }
+    private var isDone: Bool { store.isDone(item) }
 
     private var subtitle: String {
         switch item.kind {

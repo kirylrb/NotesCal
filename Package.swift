@@ -8,6 +8,12 @@ let package = Package(
         .executableTarget(
             name: "NotesCal",
             path: "Sources/NotesCal"
-        )
+        ),
+        // Unit tests for the pure timeline logic; run in CI (.github/workflows/swift.yml).
+        .testTarget(
+            name: "NotesCalTests",
+            dependencies: ["NotesCal"],
+            path: "Tests/NotesCalTests"
+        ),
     ]
 )
