@@ -217,10 +217,10 @@ final class Store: ObservableObject {
     /// Notes folders and smart folders together, by name (smart ones get a gear).
     var noteSources: [SourceInfo] {
         let folders = Set(notes.map(\.container)).map {
-            SourceInfo(key: "folder:" + $0, name: $0, color: .yellow)
+            SourceInfo(key: "folder:" + $0, name: $0, color: .notesFolder)
         }
         let smart = smartFolders.keys.map {
-            SourceInfo(key: "smart:" + $0, name: $0, color: .yellow, isSmartFolder: true)
+            SourceInfo(key: "smart:" + $0, name: $0, color: .notesFolder, isSmartFolder: true)
         }
         return (folders + smart).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

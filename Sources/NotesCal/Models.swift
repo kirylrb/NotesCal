@@ -125,3 +125,9 @@ extension TimelineItem {
         return copy
     }
 }
+
+extension Color {
+    /// Notes folders in the sidebar: yellow softened a little toward white so
+    /// checked boxes sit closer to the muted calendar colors.
+    static let notesFolder = Color.yellow.mix(with: .white, by: 0.3)
+}

@@ -44,7 +44,7 @@ struct SidebarView: View {
                     get: { !store.hideNotesInTimeline },
                     set: { store.hideNotesInTimeline = !$0 }
                 ))
-                .toggleStyle(ColoredCheckboxStyle(color: .yellow))
+                .toggleStyle(ColoredCheckboxStyle(color: .notesFolder))
                 ForEach(store.noteSources) { SourceToggle(source: $0) }
                     .disabled(store.hideNotesInTimeline)
             }
