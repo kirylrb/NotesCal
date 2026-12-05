@@ -12,18 +12,12 @@ struct NoteImageThumb: View {
         Group {
             if let image = model.image {
                 // Like Notes: up to the note's width (never upscaled), rounded
-                // corners and a hairline translucent border that works on light
-                // and dark images alike.
+                // corners, no border.
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: min(image.size.width, 560), maxHeight: 420, alignment: .leading)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-                    )
-                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
                     .onTapGesture {
                         NSWorkspace.shared.open(url)
                     }
@@ -65,8 +59,8 @@ final class NoteImageModel: ObservableObject {
 
 // MARK: - Checklist circle
 
-/// Round checkbox in the style of Notes' checklists: a thin translucent ring
-/// when open; filled with the color and a white checkmark when done.
+/// Round checkbox in the style of Notes' checklists, without a border: a soft
+/// tinted disc when open; filled with the color and a white checkmark when done.
 struct ChecklistCircle: View {
     let isOn: Bool
     let color: Color
@@ -80,9 +74,8 @@ struct ChecklistCircle: View {
                     .font(.system(size: size * 0.5, weight: .bold))
                     .foregroundStyle(.white)
             } else {
-                Circle().fill(color.opacity(0.08))
+                Circle().fill(color.opacity(0.3))
             }
-            Circle().strokeBorder(isOn ? Color.primary.opacity(0.12) : color.opacity(0.55), lineWidth: isOn ? 0.5 : 1.25)
         }
         .frame(width: size, height: size)
         .contentShape(Circle())
