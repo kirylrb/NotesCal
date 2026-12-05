@@ -127,7 +127,10 @@ struct PriorityCalendarRow: View {
                 }
             }
             .help("Drop a note here to make it an event in “\(priority.title)”. Drag this onto a note to give it this priority.")
-            .draggable(Store.dragPayload(for: priority))
+            .onDrag {
+                store.draggedItemID = nil
+                return NSItemProvider(object: Store.dragPayload(for: priority) as NSString)
+            }
             .dropDestination(for: String.self) { payloads, _ in
                 store.handlePriorityDrop(payloads, onto: priority)
             } isTargeted: { targeted in

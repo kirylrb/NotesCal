@@ -159,6 +159,22 @@ struct MoveTests {
         #expect(TimelineLogic.shift(nil, byDays: 3, calendar: cal) == nil)
     }
 
+    @Test func timedMoveIntoThePastIsRefused() {
+        let now = date(2026, 12, 5, 12)
+        let at9 = date(2026, 12, 8, 9)
+        #expect(TimelineLogic.isMoveIntoPast(at9, isAllDay: false, toDay: date(2026, 12, 4), now: now, calendar: cal))
+        // Today at 09:00 is already past at noon; tomorrow is fine.
+        #expect(TimelineLogic.isMoveIntoPast(at9, isAllDay: false, toDay: date(2026, 12, 5), now: now, calendar: cal))
+        #expect(!TimelineLogic.isMoveIntoPast(at9, isAllDay: false, toDay: date(2026, 12, 6), now: now, calendar: cal))
+    }
+
+    @Test func dateOnlyMoveToTodayIsAllowed() {
+        let now = date(2026, 12, 5, 23)
+        let day = date(2026, 12, 8)
+        #expect(!TimelineLogic.isMoveIntoPast(day, isAllDay: true, toDay: date(2026, 12, 5), now: now, calendar: cal))
+        #expect(TimelineLogic.isMoveIntoPast(day, isAllDay: true, toDay: date(2026, 12, 4), now: now, calendar: cal))
+    }
+
     @Test func noteOverrideClearsOnItsRealEditDay() {
         let real = date(2026, 12, 1, 9)
         #expect(TimelineLogic.noteDateOverride(realEditDate: real, moved: date(2026, 12, 1, 18), calendar: cal) == nil)

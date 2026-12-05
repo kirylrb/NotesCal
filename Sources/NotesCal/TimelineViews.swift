@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Timeline (dated)
 
@@ -17,7 +18,10 @@ struct TimelineList: View {
                         }
                         ForEach(section.items) { item in
                             RowView(item: item).tag(item.id)
-                                .draggable(Store.dragPayload(for: item))
+                                .onDrag {
+                                    store.draggedItemID = item.id
+                                    return NSItemProvider(object: Store.dragPayload(for: item) as NSString)
+                                }
                                 .dayDropTarget(section.day, row: item)
                         }
                     } header: {
@@ -69,11 +73,41 @@ private struct DayDropTarget: ViewModifier {
                         .padding(-4)
                 }
             }
-            .dropDestination(for: String.self) { payloads, _ in
-                store.handleDrop(payloads, onto: day, row: row)
-            } isTargeted: { targeted in
-                store.setDropTarget(day, targeted: targeted)
-            }
+            .onDrop(of: [.utf8PlainText], delegate: DayDropDelegate(store: store, day: day, row: row))
+    }
+}
+
+/// Drop handling for a timeline day. Unlike `dropDestination`, a delegate can
+/// refuse a drop while hovering, so the cursor shows "not allowed" (used for
+/// reminders dragged into the past) and the day isn't highlighted.
+private struct DayDropDelegate: DropDelegate {
+    let store: Store
+    let day: Date
+    let row: TimelineItem?
+
+    func dropEntered(info: DropInfo) {
+        if store.canDrop(onto: day) { store.setDropTarget(day, targeted: true) }
+    }
+
+    func dropExited(info: DropInfo) {
+        if store.dropTargetDay == day { store.setDropTarget(day, targeted: false) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: store.canDrop(onto: day) ? .move : .forbidden)
+    }
+
+    func validateDrop(info: DropInfo) -> Bool { store.canDrop(onto: day) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard store.canDrop(onto: day),
+              let provider = info.itemProviders(for: [.utf8PlainText]).first else { return false }
+        let day = day, row = row, store = store
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let payload = object as? String else { return }
+            Task { @MainActor in _ = store.handleDrop([payload], onto: day, row: row) }
+        }
+        return true
     }
 }
 

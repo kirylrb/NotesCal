@@ -1,6 +1,9 @@
 import SwiftUI
 import AppKit
 import EventKit
+import os
+
+private let dragLog = Logger(subsystem: "com.example.NotesCal", category: "drag")
 
 @MainActor
 final class Store: ObservableObject {
@@ -86,6 +89,9 @@ final class Store: ObservableObject {
     /// Timeline day currently under a drag (for highlighting), with a per-day
     /// enter/exit count so moving between rows of the same day doesn't flicker.
     @Published private(set) var dropTargetDay: Date?
+    /// Timeline item being dragged right now (set when the drag starts), so drop
+    /// targets can refuse a drop before it happens.
+    var draggedItemID: String?
     /// Sidebar priority row currently under a dragged note.
     @Published var dropTargetPriority: NotePriority?
     private var dropTargetCounts: [Date: Int] = [:]
@@ -484,6 +490,15 @@ final class Store: ObservableObject {
     /// What a sidebar priority calendar row puts on the drag pasteboard.
     static func dragPayload(for p: NotePriority) -> String { TimelineLogic.dragPayload(for: p) }
 
+    /// Whether the item being dragged may be dropped on `day`. Reminders can't
+    /// be moved into the past (the cursor shows "not allowed" there).
+    func canDrop(onto day: Date) -> Bool {
+        guard let dragged = item(withID: draggedItemID), dragged.kind == .reminder else { return true }
+        return !TimelineLogic.isMoveIntoPast(
+            dragged.date, isAllDay: dragged.isAllDay, toDay: day, now: Date(), calendar: .current
+        )
+    }
+
     func setDropTarget(_ day: Date, targeted: Bool) {
         let n = max(0, (dropTargetCounts[day] ?? 0) + (targeted ? 1 : -1))
         dropTargetCounts[day] = n == 0 ? nil : n
@@ -503,6 +518,7 @@ final class Store: ObservableObject {
             return true
         }
         let items = payloads.compactMap { TimelineLogic.itemID(fromDragPayload: $0).flatMap(item(withID:)) }
+        draggedItemID = nil
         guard !items.isEmpty else { return false }
         Task {
             for item in items { await move(item, toDay: day) }
@@ -515,6 +531,7 @@ final class Store: ObservableObject {
     func move(_ item: TimelineItem, toDay day: Date) async {
         let cal = Calendar.current
         let days = TimelineLogic.dayOffset(from: item.date, to: day, calendar: cal)
+        dragLog.info("move \(item.kind.rawValue, privacy: .public) from \(item.date.formatted(), privacy: .public) to day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public): \(days, privacy: .public) days")
         guard days != 0 else { return }
 
         switch item.kind {
@@ -533,6 +550,9 @@ final class Store: ObservableObject {
                 calendarIssue = error.localizedDescription
             }
         case .reminder:
+            if TimelineLogic.isMoveIntoPast(item.date, isAllDay: item.isAllDay, toDay: day, now: Date(), calendar: cal) {
+                return
+            }
             guard await calendarService.requestReminderAccess() else { return }
             do {
                 try calendarService.moveReminder(id: item.sourceID, byDays: days)

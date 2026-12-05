@@ -82,6 +82,16 @@ enum TimelineLogic {
         return result
     }
 
+    /// True when moving an item dated `date` to `day` would put it in the past:
+    /// a timed item before `now`, a date-only item before today.
+    static func isMoveIntoPast(
+        _ date: Date, isAllDay: Bool, toDay day: Date, now: Date, calendar cal: Calendar
+    ) -> Bool {
+        let days = dayOffset(from: date, to: day, calendar: cal)
+        guard let moved = cal.date(byAdding: .day, value: days, to: date) else { return false }
+        return isAllDay ? cal.startOfDay(for: moved) < cal.startOfDay(for: now) : moved < now
+    }
+
     /// The date to store for a note moved to `moved`; nil when that is back on
     /// the day it was really edited (the override is then cleared).
     static func noteDateOverride(realEditDate real: Date, moved: Date, calendar cal: Calendar) -> Date? {
