@@ -120,10 +120,13 @@ struct PriorityCalendarRow: View {
 
     var body: some View {
         SourceToggle(source: source)
-            .padding(2)
+            // Highlight drawn outside the row so the checkbox lines up with
+            // the other calendars.
             .background {
                 if store.dropTargetPriority == priority {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.15))
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.accentColor.opacity(0.15))
+                        .padding(-3)
                 }
             }
             .help("Drop a note here to make it an event in “\(priority.title)”. Drag this onto a note to give it this priority.")
