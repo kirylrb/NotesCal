@@ -123,7 +123,9 @@ private struct DayDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: store.canDrop(onto: day) ? .move : .forbidden)
+        // .copy, not .move: drags started with onDrag only offer copy, and a
+        // proposal the source doesn't allow makes AppKit refuse every drop.
+        DropProposal(operation: store.canDrop(onto: day) ? .copy : .forbidden)
     }
 
     func validateDrop(info: DropInfo) -> Bool { store.canDrop(onto: day) }
