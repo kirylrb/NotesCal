@@ -1,6 +1,9 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import os
+
+private let dropLog = Logger(subsystem: "com.example.NotesCal", category: "drag")
 
 // MARK: - Timeline (dated)
 
@@ -114,12 +117,17 @@ private struct DayDropDelegate: DropDelegate {
     let day: Date
     let row: TimelineItem?
 
+    // Highlight changes are deferred: AppKit can call these while SwiftUI is
+    // updating views, and publishing then is undefined behavior.
     func dropEntered(info: DropInfo) {
-        if store.canDrop(onto: day) { store.setDropTarget(day, targeted: true) }
+        guard store.canDrop(onto: day) else { return }
+        let store = store, day = day
+        DispatchQueue.main.async { store.setDropTarget(day, targeted: true) }
     }
 
     func dropExited(info: DropInfo) {
-        if store.dropTargetDay == day { store.setDropTarget(day, targeted: false) }
+        let store = store, day = day
+        DispatchQueue.main.async { store.setDropTarget(day, targeted: false) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -134,6 +142,7 @@ private struct DayDropDelegate: DropDelegate {
         guard store.canDrop(onto: day),
               let provider = info.itemProviders(for: [.utf8PlainText]).first else { return false }
         let day = day, row = row, store = store
+        dropLog.info("drop on day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public), row \(row?.title ?? "header", privacy: .public)")
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let payload = object as? String else { return }
             Task { @MainActor in _ = store.handleDrop([payload], onto: day, row: row) }
