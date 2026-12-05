@@ -533,6 +533,7 @@ final class Store: ObservableObject {
                 calendarIssue = error.localizedDescription
             }
         case .reminder:
+            guard await calendarService.requestReminderAccess() else { return }
             do {
                 try calendarService.moveReminder(id: item.sourceID, byDays: days)
                 await loadReminders()

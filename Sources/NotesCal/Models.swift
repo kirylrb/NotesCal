@@ -27,8 +27,8 @@ struct TimelineItem: Identifiable, Hashable {
     /// another day in NotesCal (then `date` is the local override).
     var originalDate: Date? = nil
 
-    static func == (l: TimelineItem, r: TimelineItem) -> Bool { l.id == r.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    // Equality compares every field (synthesized). Reminders keep their id when
+    // moved or checked off, so id-only equality let SwiftUI skip redrawing rows.
 }
 
 /// A calendar or notes folder shown as a toggle in the sidebar.
