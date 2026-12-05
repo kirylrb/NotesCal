@@ -23,7 +23,7 @@ export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 
 On first launch macOS asks for permissions as needed:
 
-- **Calendars** — EventKit (timeline + create / edit / delete events).
+- **Calendars** — EventKit (timeline + create / move / delete events).
 - **Automation → Notes** — AppleScript to list, open, create, and delete notes (edit existing notes in the Notes app).
 - **Notifications** — only when you start the focus timer.
 
@@ -82,8 +82,8 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 - **All notes** view: every note regardless of date, by folder, sort by recent or title.
 - Filters, calendar/folder toggles, date ranges (including year), search.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
-- **Edit / create / delete** events (EventKit).
-- **Create / delete** notes; open existing notes in the Notes app to edit them (no in-app note editor).
+- **Create / delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
+- **Create / delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).
 - **Focus timer**: 🍅 next to the date range starts a focus timer; duration, sound, and sound repeats are in **Settings…** (⌘,). Selecting a sound previews it.
 - Related notes/events by title overlap; “Open in Notes / Calendar”.
 
@@ -144,6 +144,6 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
 | Services | `CalendarService.swift`, `NotesService.swift` |
 | Models | `Models.swift` |
-| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `EditSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
+| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `NewItemSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
 
 **Text size:** ⌘+ / ⌘- / ⌘0 (View menu). Applies to note bodies, event notes, and list titles.

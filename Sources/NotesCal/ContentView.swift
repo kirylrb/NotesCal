@@ -85,9 +85,6 @@ struct ContentView: View {
                 .disabled(store.isLoading)
             }
         }
-        .sheet(item: $store.eventBeingEdited) { item in
-            EditEventSheet(item: item).environmentObject(store)
-        }
         .sheet(isPresented: $store.showingNewEvent) {
             NewEventSheet().environmentObject(store)
         }

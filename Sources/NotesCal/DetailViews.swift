@@ -92,14 +92,13 @@ struct EventDetail: View {
                 RelatedList(title: "Related notes", items: store.relatedNotes(for: item))
 
                 HStack {
-                    Button("Edit") { store.eventBeingEdited = item }
-                        .buttonStyle(.glass)
+                    Button("Open in Calendar") { store.openInCalendar(item) }
+                        .buttonStyle(.glassProminent)
+                        .help("Edit this event in Calendar")
                     Button("New note for this event") {
                         Task { await store.createNote(for: item) }
                     }
-                    .buttonStyle(.glassProminent)
-                    Button("Open in Calendar") { store.openInCalendar(item) }
-                        .buttonStyle(.glass)
+                    .buttonStyle(.glass)
                     Button("Delete", role: .destructive) {
                         store.itemPendingDelete = item
                     }
@@ -124,10 +123,22 @@ struct NoteDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 Label(item.container, systemImage: "folder").foregroundStyle(.secondary)
                 Text(item.title).font(.largeTitle.bold())
-                Label(
-                    "Edited " + item.date.formatted(date: .abbreviated, time: .shortened),
-                    systemImage: "pencil"
-                )
+                if let real = item.originalDate {
+                    HStack(spacing: 8) {
+                        Label(
+                            "Moved to " + item.date.formatted(date: .abbreviated, time: .omitted)
+                                + " · Edited " + real.formatted(date: .abbreviated, time: .shortened),
+                            systemImage: "arrow.right.circle"
+                        )
+                        Button("Reset") { store.resetNoteDate(item) }
+                            .buttonStyle(.link)
+                    }
+                } else {
+                    Label(
+                        "Edited " + item.date.formatted(date: .abbreviated, time: .shortened),
+                        systemImage: "pencil"
+                    )
+                }
                 Divider()
 
                 if loader.loaded {
@@ -193,6 +204,7 @@ struct NoteDetail: View {
 
                     Button("Open in Notes") { store.openInNotes(item) }
                         .buttonStyle(.glassProminent)
+                        .help("Edit this note in Notes")
                     Button("Delete", role: .destructive) {
                         store.itemPendingDelete = item
                     }

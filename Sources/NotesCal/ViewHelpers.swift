@@ -25,27 +25,6 @@ struct ListEmptyOverlay: View {
     }
 }
 
-/// Cancel + primary Save bar used by create/edit sheets.
-struct SheetActionBar: View {
-    let busy: Bool
-    let saveEnabled: Bool
-    let onCancel: () -> Void
-    let onSave: () -> Void
-
-    var body: some View {
-        HStack {
-            Button("Cancel", action: onCancel)
-                .keyboardShortcut(.cancelAction)
-            Spacer()
-            Button("Save", action: onSave)
-                .keyboardShortcut(.defaultAction)
-                .disabled(busy || !saveEnabled)
-                .buttonStyle(.glassProminent)
-        }
-        .padding()
-    }
-}
-
 extension String {
     /// Trimmed; `nil` when empty after trimming.
     var nilIfBlank: String? {

@@ -121,7 +121,15 @@ final class Store: ObservableObject {
     @Published var hideNotesInTimeline = false {
         didSet { UserDefaults.standard.set(hideNotesInTimeline, forKey: Self.hideNotesInTimelineKey) }
     }
-    @Published var eventBeingEdited: TimelineItem?
+    /// Note sourceID → date (seconds since 1970) the user dragged the note to.
+    /// Notes.app's modification date is read-only, so this lives in NotesCal only.
+    @Published var noteDateOverrides: [String: Double] = [:] {
+        didSet { UserDefaults.standard.set(noteDateOverrides, forKey: Self.dateOverridesKey) }
+    }
+    /// Timeline day currently under a drag (for highlighting), with a per-day
+    /// enter/exit count so moving between rows of the same day doesn't flicker.
+    @Published private(set) var dropTargetDay: Date?
+    private var dropTargetCounts: [Date: Int] = [:]
     @Published var showingNewEvent = false
     @Published var showingNewNote = false
     @Published var itemPendingDelete: TimelineItem?
@@ -136,6 +144,7 @@ final class Store: ObservableObject {
     private static let hideCompletedKey = "NotesCal.hideCompleted"
     private static let hideNotesInTimelineKey = "NotesCal.hideNotesInTimeline"
     private static let prioritiesKey = "NotesCal.notePriorities"
+    private static let dateOverridesKey = "NotesCal.noteDateOverrides"
 
     init() {
         if let saved = UserDefaults.standard.array(forKey: Self.completedKey) as? [String] {
@@ -149,6 +158,9 @@ final class Store: ObservableObject {
         }
         if let saved = UserDefaults.standard.dictionary(forKey: Self.prioritiesKey) as? [String: Int] {
             notePriorities = saved
+        }
+        if let saved = UserDefaults.standard.dictionary(forKey: Self.dateOverridesKey) as? [String: Double] {
+            noteDateOverrides = saved
         }
         // Reload events whenever Calendar data changes anywhere on the system.
         observer = NotificationCenter.default.addObserver(
@@ -209,7 +221,7 @@ final class Store: ObservableObject {
 
     func loadNotes() async {
         do {
-            notes = try await notesService.fetchNotes()
+            notes = try await notesService.fetchNotes().map(applyingDateOverride)
             notesIssue = nil
             if folderSelection != allFoldersTag,
                !notes.contains(where: { $0.container == folderSelection }) {
@@ -444,39 +456,91 @@ final class Store: ObservableObject {
         UserDefaults.standard.set(Array(ids), forKey: completedKey)
     }
 
-    // MARK: - Edit
+    // MARK: - Drag and drop
 
-    func updateEvent(
-        _ item: TimelineItem,
-        title: String,
-        location: String?,
-        notes: String?,
-        start: Date,
-        end: Date,
-        isAllDay: Bool
-    ) async throws {
-        guard await calendarService.requestAccess() else {
-            throw CalendarEditError.notFound
+    private static let dragPrefix = "notescal-item:"
+
+    /// What a timeline row puts on the drag pasteboard.
+    static func dragPayload(for item: TimelineItem) -> String { dragPrefix + item.id }
+
+    func setDropTarget(_ day: Date, targeted: Bool) {
+        let n = max(0, (dropTargetCounts[day] ?? 0) + (targeted ? 1 : -1))
+        dropTargetCounts[day] = n == 0 ? nil : n
+        let current = dropTargetCounts.keys.first
+        if dropTargetDay != current { dropTargetDay = current }
+    }
+
+    /// Handles a drop of timeline rows onto a day. Returns false for foreign drags.
+    func handleDrop(_ payloads: [String], onto day: Date) -> Bool {
+        dropTargetCounts = [:]
+        dropTargetDay = nil
+        let items = payloads.compactMap { p -> TimelineItem? in
+            guard p.hasPrefix(Self.dragPrefix) else { return nil }
+            return item(withID: String(p.dropFirst(Self.dragPrefix.count)))
         }
-        try calendarService.updateEvent(
-            sourceID: item.sourceID,
-            occurrenceStart: item.date,
-            title: title,
-            location: location,
-            notes: notes,
-            start: start,
-            end: end,
-            isAllDay: isAllDay
-        )
-        await loadEvents()
+        guard !items.isEmpty else { return false }
+        Task {
+            for item in items { await move(item, toDay: day) }
+        }
+        return true
+    }
+
+    /// Moves an event (in Calendar) or a note (local date override) to another
+    /// day, keeping its time of day.
+    func move(_ item: TimelineItem, toDay day: Date) async {
+        let cal = Calendar.current
+        let target = cal.startOfDay(for: day)
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: item.date), to: target).day ?? 0
+        guard days != 0 else { return }
+
+        switch item.kind {
+        case .event:
+            guard await calendarService.requestAccess() else { return }
+            do {
+                let start = try calendarService.moveEvent(
+                    sourceID: item.sourceID, occurrenceStart: item.date, byDays: days
+                )
+                let wasSelected = selection == item.id
+                await loadEvents()
+                contentRevision += 1
+                let newID = "event:\(item.sourceID)@\(start.timeIntervalSince1970)"
+                if wasSelected, events.contains(where: { $0.id == newID }) { selection = newID }
+            } catch {
+                calendarIssue = error.localizedDescription
+            }
+        case .note:
+            let newDate = cal.date(byAdding: .day, value: days, to: item.date)!
+            setNoteDate(item, to: newDate)
+        }
+    }
+
+    /// Sets (or, when it lands back on the real edit day, clears) a note's date override.
+    func setNoteDate(_ note: TimelineItem, to date: Date) {
+        let real = note.originalDate ?? note.date
+        var next = noteDateOverrides
+        if Calendar.current.isDate(date, inSameDayAs: real) {
+            next.removeValue(forKey: note.sourceID)
+        } else {
+            next[note.sourceID] = date.timeIntervalSince1970
+        }
+        noteDateOverrides = next
+        notes = notes.map { $0.sourceID == note.sourceID ? applyingDateOverride(restoringOriginal($0)) : $0 }
         contentRevision += 1
-        // Keep selection on the (possibly retimed) event.
-        let newID = "event:\(item.sourceID)@\(start.timeIntervalSince1970)"
-        if events.contains(where: { $0.id == newID }) {
-            selection = newID
-        } else if let match = events.first(where: { $0.sourceID == item.sourceID }) {
-            selection = match.id
-        }
+    }
+
+    func resetNoteDate(_ note: TimelineItem) {
+        guard let real = note.originalDate else { return }
+        setNoteDate(note, to: real)
+    }
+
+    private func restoringOriginal(_ note: TimelineItem) -> TimelineItem {
+        guard let real = note.originalDate else { return note }
+        return note.withDate(real, originalDate: nil)
+    }
+
+    private func applyingDateOverride(_ note: TimelineItem) -> TimelineItem {
+        guard let t = noteDateOverrides[note.sourceID] else { return note }
+        return note.withDate(Date(timeIntervalSince1970: t), originalDate: note.date)
     }
 
     // MARK: - Create / delete
@@ -550,6 +614,7 @@ final class Store: ObservableObject {
         case .note:
             try await notesService.deleteNote(id: item.sourceID)
             completedNoteIDs.remove(item.sourceID)
+            noteDateOverrides.removeValue(forKey: item.sourceID)
             if selection == item.id { selection = nil }
             await loadNotes()
         }

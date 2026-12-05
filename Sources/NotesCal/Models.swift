@@ -19,6 +19,9 @@ struct TimelineItem: Identifiable, Hashable {
     var location: String? = nil
     var detailText: String? = nil
     var url: URL? = nil
+    /// Notes only: the real modification date when the user moved the note to
+    /// another day in NotesCal (then `date` is the local override).
+    var originalDate: Date? = nil
 
     static func == (l: TimelineItem, r: TimelineItem) -> Bool { l.id == r.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -80,5 +83,18 @@ enum NotePriority: Int, CaseIterable, Codable, Identifiable, Hashable {
         case .delegate: return Color.orange
         case .avoid: return Color.red
         }
+    }
+}
+
+extension TimelineItem {
+    /// Copy with a different date (TimelineItem.date is immutable).
+    func withDate(_ date: Date, originalDate: Date?) -> TimelineItem {
+        var copy = TimelineItem(
+            id: id, kind: kind, sourceID: sourceID, title: title, date: date,
+            endDate: endDate, isAllDay: isAllDay, container: container, color: color,
+            location: location, detailText: detailText, url: url
+        )
+        copy.originalDate = originalDate
+        return copy
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 enum CalendarEditError: LocalizedError {
     case notFound
     case noCalendar
+    case readOnly
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +12,8 @@ enum CalendarEditError: LocalizedError {
             return "Could not find that calendar event."
         case .noCalendar:
             return "No calendar is available to create events."
+        case .readOnly:
+            return "That event's calendar is read-only, so it can't be moved."
         }
     }
 }
@@ -126,27 +129,22 @@ final class CalendarService {
         )
     }
 
-    /// Updates title, location, notes, and times for one occurrence of an event.
-    func updateEvent(
-        sourceID: String,
-        occurrenceStart: Date,
-        title: String,
-        location: String?,
-        notes: String?,
-        start: Date,
-        end: Date,
-        isAllDay: Bool
-    ) throws {
+    /// Shifts one occurrence by whole days, keeping its time of day and duration.
+    /// Returns the new start date.
+    func moveEvent(sourceID: String, occurrenceStart: Date, byDays days: Int) throws -> Date {
         guard let event = findEvent(sourceID: sourceID, occurrenceStart: occurrenceStart) else {
             throw CalendarEditError.notFound
         }
-        event.title = title
-        event.location = location
-        event.notes = notes
+        guard event.calendar.allowsContentModifications else {
+            throw CalendarEditError.readOnly
+        }
+        let cal = Calendar.current
+        let start = cal.date(byAdding: .day, value: days, to: event.startDate)!
+        let end = cal.date(byAdding: .day, value: days, to: event.endDate)!
         event.startDate = start
         event.endDate = end
-        event.isAllDay = isAllDay
         try store.save(event, span: .thisEvent, commit: true)
+        return start
     }
 
     /// Deletes one occurrence of an event.

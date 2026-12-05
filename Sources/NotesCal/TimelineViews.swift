@@ -13,12 +13,20 @@ struct TimelineList: View {
                     Section {
                         if section.items.isEmpty {
                             Text("Nothing scheduled").foregroundStyle(.secondary)
+                                .dayDropTarget(section.day)
                         }
                         ForEach(section.items) { item in
                             RowView(item: item).tag(item.id)
+                                .draggable(Store.dragPayload(for: item))
+                                .dayDropTarget(section.day)
                         }
                     } header: {
-                        Text(Self.title(for: section.day)).id(section.day)
+                        Text(Self.title(for: section.day))
+                            .foregroundStyle(store.dropTargetDay == section.day ? Color.accentColor : .secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .dayDropTarget(section.day)
+                            .id(section.day)
                     }
                 }
             }
@@ -67,6 +75,33 @@ struct AllNotesList: View {
             )
         }
     }
+}
+
+/// Lets timeline rows be dropped onto a day: events move in Calendar, notes get
+/// a local date (Notes.app's edit date is read-only). Highlights while targeted.
+private struct DayDropTarget: ViewModifier {
+    @EnvironmentObject var store: Store
+    let day: Date
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if store.dropTargetDay == day {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.accentColor.opacity(0.15))
+                        .padding(-4)
+                }
+            }
+            .dropDestination(for: String.self) { payloads, _ in
+                store.handleDrop(payloads, onto: day)
+            } isTargeted: { targeted in
+                store.setDropTarget(day, targeted: targeted)
+            }
+    }
+}
+
+extension View {
+    func dayDropTarget(_ day: Date) -> some View { modifier(DayDropTarget(day: day)) }
 }
 
 struct RowView: View {
@@ -119,6 +154,7 @@ struct RowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.system(size: textAppearance.bodyFontSize))
+                    .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
                     .lineLimit(1)
                     .strikethrough(isCompletedNote)
                     .foregroundStyle(isCompletedNote ? .secondary : .primary)
@@ -133,6 +169,13 @@ struct RowView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        .contextMenu {
+            if item.kind == .note, let real = item.originalDate {
+                Button("Reset to Edit Date (\(real.formatted(date: .abbreviated, time: .omitted)))") {
+                    store.resetNoteDate(item)
+                }
+            }
+        }
     }
 }
 
