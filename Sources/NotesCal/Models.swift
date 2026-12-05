@@ -1,11 +1,11 @@
 import SwiftUI
 
 enum ItemKind: String, Hashable {
-    case event, note
+    case event, note, reminder
 }
 
-/// One row in the unified timeline: either a calendar event or a note.
-/// For events `date` is the start time; for notes it is the last-modified time.
+/// One row in the unified timeline: a calendar event, a note or a reminder.
+/// `date` is the event's start, the note's last-modified time, or the reminder's due date.
 struct TimelineItem: Identifiable, Hashable {
     let id: String            // "event:<id>@<start>" or "note:<id>"
     let kind: ItemKind
@@ -16,6 +16,8 @@ struct TimelineItem: Identifiable, Hashable {
     var isAllDay = false
     /// Events only: part of a repeating series.
     var isRecurring = false
+    /// Reminders only: checked off in Reminders.
+    var isCompleted = false
     var container: String     // calendar name or notes folder name
     var color: Color
     var location: String? = nil
@@ -96,7 +98,7 @@ extension TimelineItem {
         var copy = TimelineItem(
             id: id, kind: kind, sourceID: sourceID, title: title, date: date,
             endDate: endDate, isAllDay: isAllDay, isRecurring: isRecurring,
-            container: container, color: color,
+            isCompleted: isCompleted, container: container, color: color,
             location: location, detailText: detailText, url: url
         )
         copy.originalDate = originalDate

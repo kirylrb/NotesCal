@@ -41,6 +41,10 @@
     <key>NSCalendarsUsageDescription</key>
     <string>NotesCal needs access to your calendars to show events alongside your notes and to create, edit, and delete events you manage in the app.</string>
 
+    <!-- Full reminders access: show reminders in the timeline, check off, move, delete (EventKit). -->
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>NotesCal needs access to your reminders to show them in the timeline and to check off, reschedule, and delete them. Reminder data stays on your Mac and is not sent to any server.</string>
+
     <!-- Automation / Apple events to Notes.app -->
     <key>NSAppleEventsUsageDescription</key>
     <string>NotesCal uses the Notes app to list, open, create, edit, and delete notes so they appear next to your calendar. Note content stays on your Mac and is not sent to any server.</string>

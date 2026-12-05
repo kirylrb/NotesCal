@@ -11,6 +11,9 @@ struct SidebarView: View {
             if let issue = store.calendarIssue {
                 IssueView(text: issue, pane: "Privacy_Calendars")
             }
+            if let issue = store.remindersIssue {
+                IssueView(text: issue, pane: "Privacy_Reminders")
+            }
             if let issue = store.notesIssue {
                 IssueView(text: issue, pane: "Privacy_Automation")
             }
@@ -29,6 +32,11 @@ struct SidebarView: View {
                 ForEach(others) { source in
                     SourceToggle(source: source)
                         .padding(.top, source.id == others.first?.id ? 8 : 0)
+                }
+            }
+            if !store.reminderSources.isEmpty {
+                Section("Reminders") {
+                    ForEach(store.reminderSources) { SourceToggle(source: $0) }
                 }
             }
             Section("Notes") {

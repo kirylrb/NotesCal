@@ -40,7 +40,9 @@ final class Store: ObservableObject {
 
     @Published var events: [TimelineItem] = []
     @Published var notes: [TimelineItem] = []
+    @Published var reminders: [TimelineItem] = []
     @Published var calendarSources: [SourceInfo] = []
+    @Published var reminderSources: [SourceInfo] = []
     @Published var selection: String?
     @Published var search = ""
     /// Timeline date range; remembered between launches.
@@ -52,10 +54,11 @@ final class Store: ObservableObject {
             Task { await loadEvents() }
         }
     }
-    /// Keys like "cal:Work" / "folder:Notes" that the user switched off.
+    /// Keys like "cal:Work" / "rem:Groceries" / "folder:Notes" that the user switched off.
     @Published var hidden: Set<String> = []
     @Published var calendarIssue: String?
     @Published var notesIssue: String?
+    @Published var remindersIssue: String?
     @Published var isLoading = false
     /// Note sourceIDs the user marked done (local todo state, not in Notes.app).
     @Published var completedNoteIDs: Set<String> = [] {
@@ -188,6 +191,22 @@ final class Store: ObservableObject {
         calendarSources = calendarService.sources()
         let w = window
         events = calendarService.events(from: w.start, to: w.end)
+        await loadReminders()
+    }
+
+    /// Called from loadEvents: EventKit's change notification and the date
+    /// range cover both calendars and reminders.
+    func loadReminders() async {
+        guard await calendarService.requestReminderAccess() else {
+            remindersIssue = "Reminders access is off. Allow NotesCal under Privacy & Security → Reminders."
+            reminders = []
+            reminderSources = []
+            return
+        }
+        remindersIssue = nil
+        reminderSources = calendarService.reminderSources()
+        let w = window
+        reminders = await calendarService.reminders(from: w.start, to: w.end)
     }
 
     func loadNotes() async {
@@ -242,9 +261,16 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Events + notes shown in the Timeline, after search.
+    /// Reminders from lists that are switched on (done ones follow "Hide completed").
+    private var visibleReminders: [TimelineItem] {
+        reminders.filter {
+            !hidden.contains("rem:" + $0.container) && !(hideCompleted && $0.isCompleted)
+        }
+    }
+
+    /// Events, reminders and notes shown in the Timeline, after search.
     private var mixedVisibleItems: [TimelineItem] {
-        (visibleEvents + visibleNotes)
+        (visibleEvents + visibleReminders + visibleNotes)
             .filter { matchesSearch($0) }
     }
 
@@ -278,7 +304,9 @@ final class Store: ObservableObject {
 
     func item(withID id: String?) -> TimelineItem? {
         guard let id else { return nil }
-        return events.first { $0.id == id } ?? notes.first { $0.id == id }
+        return events.first { $0.id == id }
+            ?? reminders.first { $0.id == id }
+            ?? notes.first { $0.id == id }
     }
 
     // MARK: - Linking events and notes
@@ -510,8 +538,8 @@ final class Store: ObservableObject {
         return true
     }
 
-    /// Moves an event (in Calendar) or a note (local date override) to another
-    /// day, keeping its time of day.
+    /// Moves an event (in Calendar), a reminder (its due date) or a note (local
+    /// date override) to another day, keeping its time of day.
     func move(_ item: TimelineItem, toDay day: Date) async {
         let cal = Calendar.current
         let target = cal.startOfDay(for: day)
@@ -532,6 +560,14 @@ final class Store: ObservableObject {
                 if wasSelected, events.contains(where: { $0.id == newID }) { selection = newID }
             } catch {
                 calendarIssue = error.localizedDescription
+            }
+        case .reminder:
+            do {
+                try calendarService.moveReminder(id: item.sourceID, byDays: days)
+                await loadReminders()
+                contentRevision += 1
+            } catch {
+                remindersIssue = error.localizedDescription
             }
         case .note:
             let newDate = cal.date(byAdding: .day, value: days, to: item.date)!
@@ -630,7 +666,12 @@ final class Store: ObservableObject {
     /// Done items (completed notes, ended events) are deleted right away;
     /// anything else asks for confirmation first.
     func requestDelete(_ item: TimelineItem) {
-        let isDone = item.kind == .note ? isNoteCompleted(item) : item.hasEnded
+        let isDone: Bool
+        switch item.kind {
+        case .note: isDone = isNoteCompleted(item)
+        case .event: isDone = item.hasEnded
+        case .reminder: isDone = item.isCompleted
+        }
         if isDone {
             performDelete(item)
         } else {
@@ -643,10 +684,10 @@ final class Store: ObservableObject {
             do {
                 try await deleteItem(item)
             } catch {
-                if item.kind == .event {
-                    calendarIssue = error.localizedDescription
-                } else {
-                    notesIssue = error.localizedDescription
+                switch item.kind {
+                case .event: calendarIssue = error.localizedDescription
+                case .reminder: remindersIssue = error.localizedDescription
+                case .note: notesIssue = error.localizedDescription
                 }
             }
         }
@@ -661,6 +702,10 @@ final class Store: ObservableObject {
             try calendarService.deleteEvent(sourceID: item.sourceID, occurrenceStart: item.date)
             if selection == item.id { selection = nil }
             await loadEvents()
+        case .reminder:
+            try calendarService.deleteReminder(id: item.sourceID)
+            if selection == item.id { selection = nil }
+            await loadReminders()
         case .note:
             try await notesService.deleteNote(id: item.sourceID)
             completedNoteIDs.remove(item.sourceID)
@@ -671,6 +716,28 @@ final class Store: ObservableObject {
         }
         contentRevision += 1
         itemPendingDelete = nil
+    }
+
+    /// Checks a reminder off (or back on) in Reminders.
+    func toggleReminderCompleted(_ reminder: TimelineItem) {
+        Task {
+            do {
+                try calendarService.setReminderCompleted(id: reminder.sourceID, completed: !reminder.isCompleted)
+                await loadReminders()
+                contentRevision += 1
+            } catch {
+                remindersIssue = error.localizedDescription
+            }
+        }
+    }
+
+    /// Best effort: Reminders' URL scheme; falls back to just opening the app.
+    func openInReminders(_ reminder: TimelineItem) {
+        if let url = URL(string: "x-apple-reminderkit://REMCDReminder/\(reminder.sourceID)"),
+           NSWorkspace.shared.open(url) {
+            return
+        }
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Reminders.app"))
     }
 
     func openInNotes(_ note: TimelineItem) {

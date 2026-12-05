@@ -88,11 +88,12 @@ struct RowView: View {
     @EnvironmentObject var textAppearance: TextAppearance
     let item: TimelineItem
 
-    /// Notes the user marked done, and calendar events that have already ended.
+    /// Notes the user marked done, checked-off reminders, and events that have ended.
     private var isDone: Bool {
         switch item.kind {
         case .note: return store.isNoteCompleted(item)
         case .event: return item.hasEnded
+        case .reminder: return item.isCompleted
         }
     }
 
@@ -103,11 +104,14 @@ struct RowView: View {
             return item.container
         case .note:
             return "Note · \(item.container)"
+        case .reminder:
+            return "Reminder · \(item.container)"
         }
     }
 
     private var trailingLabel: String {
         if item.kind == .event && item.isAllDay { return "All day" }
+        if item.kind == .reminder && item.isAllDay { return "" }
         return item.date.formatted(date: .omitted, time: .shortened)
     }
 
@@ -124,6 +128,16 @@ struct RowView: View {
                 }
                 .buttonStyle(.plain)
                 .frame(width: 22)
+            } else if item.kind == .reminder {
+                Button {
+                    store.toggleReminderCompleted(item)
+                } label: {
+                    Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(item.color.opacity(isDone ? 0.6 : 1))
+                }
+                .buttonStyle(.plain)
+                .frame(width: 22)
+                .help(isDone ? "Mark not done in Reminders" : "Mark done in Reminders")
             } else {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "calendar")
                     .foregroundStyle(item.color.opacity(isDone ? 0.6 : 1))

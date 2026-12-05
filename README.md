@@ -24,6 +24,7 @@ export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 On first launch macOS asks for permissions as needed:
 
 - **Calendars** — EventKit (timeline + create / move / delete events).
+- **Reminders** — EventKit (reminders with a due date in the timeline; check off / move / delete).
 - **Automation → Notes** — AppleScript to list, open, create, and delete notes (edit existing notes in the Notes app).
 - **Notifications** — only when you start the focus timer.
 
@@ -79,7 +80,8 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 ## What it does
 
 - One timeline grouped by day. Events by start time, notes by last-modified time.
-- Filters: calendar, priority and notes-folder toggles, date ranges (including year), search.
+- **Reminders** with a due date appear on their day. Check them off from the row, drag to another day to change the due date, delete, or open in Reminders. Sidebar has a toggle per reminder list.
+- Filters: calendar, priority, reminder-list and notes-folder toggles, date ranges (including year), search.
 - **Priorities**: four local calendars (Do first, Schedule, Delegate, Avoid) are created at launch. Setting a note's priority (menu, or drag and drop between a note and a priority calendar in the sidebar) turns it into an all-day event in that calendar and marks the note done.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
 - **Create / delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.

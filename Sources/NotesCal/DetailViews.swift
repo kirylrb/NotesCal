@@ -15,12 +15,15 @@ struct DetailView: View {
             case .note:
                 NoteDetail(item: item)
                     .id("\(item.id)-\(store.contentRevision)")
+            case .reminder:
+                ReminderDetail(item: item)
+                    .id("\(item.id)-\(store.contentRevision)")
             }
         } else {
             ContentUnavailableView(
                 "Nothing selected",
                 systemImage: "tray",
-                description: Text("Select an event or note.")
+                description: Text("Select an event, reminder or note.")
             )
         }
     }
@@ -107,6 +110,69 @@ struct EventDetail: View {
                         Task { await store.createNote(for: item) }
                     }
                     .buttonStyle(.glass)
+                    Button("Delete", role: .destructive) {
+                        store.requestDelete(item)
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct ReminderDetail: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var textAppearance: TextAppearance
+    let item: TimelineItem
+
+    private var dueText: String {
+        item.isAllDay
+            ? item.date.formatted(date: .complete, time: .omitted)
+            : item.date.formatted(date: .complete, time: .shortened)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 8) {
+                    Circle().fill(item.color).frame(width: 12, height: 12)
+                    Text(item.container).foregroundStyle(.secondary)
+                }
+                Text(item.title).font(.largeTitle.bold())
+                    .strikethrough(item.isCompleted)
+                Label("Due " + dueText, systemImage: "bell")
+                if item.isCompleted {
+                    Label("Done", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                if let url = item.url {
+                    Link(destination: url) {
+                        Label(url.absoluteString, systemImage: "link")
+                    }
+                }
+                if let text = item.detailText, !text.isEmpty {
+                    Divider()
+                    Text(text)
+                        .font(.system(size: textAppearance.bodyFontSize))
+                        .textSelection(.enabled)
+                }
+
+                Divider()
+                HStack {
+                    Button {
+                        store.toggleReminderCompleted(item)
+                    } label: {
+                        Label(
+                            item.isCompleted ? "Mark not done" : "Mark done",
+                            systemImage: item.isCompleted ? "circle" : "checkmark.circle"
+                        )
+                    }
+                    .buttonStyle(.glass)
+                    Button("Open in Reminders") { store.openInReminders(item) }
+                        .buttonStyle(.glassProminent)
+                        .help("Edit this reminder in Reminders")
                     Button("Delete", role: .destructive) {
                         store.requestDelete(item)
                     }

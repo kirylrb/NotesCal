@@ -5,6 +5,7 @@ enum CalendarEditError: LocalizedError {
     case notFound
     case noCalendar
     case readOnly
+    case reminderNotFound
 
     var errorDescription: String? {
         switch self {
@@ -12,8 +13,10 @@ enum CalendarEditError: LocalizedError {
             return "Could not find that calendar event."
         case .noCalendar:
             return "No calendar is available to create events."
+        case .reminderNotFound:
+            return "Could not find that reminder."
         case .readOnly:
-            return "That event's calendar is read-only, so it can't be moved."
+            return "That calendar or list is read-only, so it can't be changed."
         }
     }
 }

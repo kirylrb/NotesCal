@@ -17,7 +17,7 @@ struct ContentView: View {
             DetailView()
         }
         .navigationTitle("Timeline")
-        .searchable(text: $store.search, prompt: "Search events and notes")
+        .searchable(text: $store.search, prompt: "Search events, reminders and notes")
         .toolbar {
             ToolbarItemGroup {
                 Picker("Range", selection: $store.range) {
@@ -92,9 +92,11 @@ struct ContentView: View {
             }
         } message: {
             if let item = store.itemPendingDelete {
-                Text(item.kind == .event
-                     ? "This removes the event from Calendar."
-                     : "This deletes the note from Notes.")
+                switch item.kind {
+                case .event: Text("This removes the event from Calendar.")
+                case .reminder: Text("This deletes the reminder from Reminders.")
+                case .note: Text("This deletes the note from Notes.")
+                }
             }
         }
     }
