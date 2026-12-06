@@ -274,3 +274,31 @@ struct SmartFolderTests {
         #expect(split.notes.count == 2)
     }
 }
+
+@Suite("UI test support")
+struct UITestSupportTests {
+    @Test func identifiersUseTheLocalDay() {
+        // 23:30 in Berlin is already the next day in UTC; the key must stay local.
+        let late = item("Late", .note, date(2026, 12, 5, 23, 30))
+        #expect(TimelineLogic.dayKey(late.date, calendar: cal) == "2026-12-05")
+        #expect(TimelineLogic.dayIdentifier(date(2026, 1, 2), calendar: cal) == "timeline.day.2026-01-02")
+        #expect(TimelineLogic.rowIdentifier(late, calendar: cal) == "timeline.row.2026-12-05.Late")
+    }
+
+    @Test func fixturesSitOnDistinctDaysFromToday() {
+        let today = date(2026, 12, 5, 15, 30)
+        let notes = UITestFixtures.notes(today: today, calendar: cal)
+        let days = notes.map { TimelineLogic.dayOffset(from: today, to: $0.date, calendar: cal) }
+        #expect(days == [0, 2, 3])
+        #expect(Set(notes.map(\.title)).count == notes.count)
+        #expect(notes.allSatisfy { $0.kind == .note })
+    }
+
+    @Test func movingAFixtureNoteOntoAnotherDayKeepsItsTime() {
+        let today = date(2026, 12, 5, 15, 30)
+        let a = UITestFixtures.notes(today: today, calendar: cal)[0]
+        let moved = cal.date(byAdding: .day, value: 1, to: a.date)!
+        #expect(TimelineLogic.dayKey(moved, calendar: cal) == "2026-12-06")
+        #expect(cal.component(.hour, from: moved) == 10)
+    }
+}

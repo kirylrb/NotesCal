@@ -51,11 +51,11 @@ final class Store: ObservableObject {
     @Published var selection: String?
     @Published var search = ""
     /// Timeline date range; remembered between launches.
-    @Published var range: Range = UserDefaults.standard.string(forKey: "NotesCal.range")
+    @Published var range: Range = Store.defaults.string(forKey: "NotesCal.range")
         .flatMap(Range.init(rawValue:)) ?? .month {
         didSet {
             guard oldValue != range else { return }
-            UserDefaults.standard.set(range.rawValue, forKey: "NotesCal.range")
+            Store.defaults.set(range.rawValue, forKey: "NotesCal.range")
             Task { await loadEvents() }
         }
     }
@@ -75,16 +75,16 @@ final class Store: ObservableObject {
     }
     /// When true, completed notes are filtered out of the timeline and All notes lists.
     @Published var hideCompleted = true {
-        didSet { UserDefaults.standard.set(hideCompleted, forKey: Self.hideCompletedKey) }
+        didSet { Store.defaults.set(hideCompleted, forKey: Self.hideCompletedKey) }
     }
     /// Timeline only: hide all notes from the day list.
     @Published var hideNotesInTimeline = false {
-        didSet { UserDefaults.standard.set(hideNotesInTimeline, forKey: Self.hideNotesInTimelineKey) }
+        didSet { Store.defaults.set(hideNotesInTimeline, forKey: Self.hideNotesInTimelineKey) }
     }
     /// Note sourceID → date (seconds since 1970) the user dragged the note to.
     /// Notes.app's modification date is read-only, so this lives in NotesCal only.
     @Published var noteDateOverrides: [String: Double] = [:] {
-        didSet { UserDefaults.standard.set(noteDateOverrides, forKey: Self.dateOverridesKey) }
+        didSet { Store.defaults.set(noteDateOverrides, forKey: Self.dateOverridesKey) }
     }
     /// Timeline day currently under a drag (for highlighting), with a per-day
     /// enter/exit count so moving between rows of the same day doesn't flicker.
@@ -101,6 +101,17 @@ final class Store: ObservableObject {
     /// Bumped after an edit so detail views reload body/title without re-selecting.
     @Published var contentRevision: Int = 0
 
+    /// UI-test mode (NOTESCAL_UI_TEST=1, set by UITests/run-ui-tests.sh): fixed
+    /// fixture notes, no Calendar/Notes/Reminders access, and settings kept in a
+    /// throwaway defaults domain so the user's own settings are never touched.
+    static let isUITest = ProcessInfo.processInfo.environment["NOTESCAL_UI_TEST"] == "1"
+    static let defaults: UserDefaults = {
+        guard isUITest else { return .standard }
+        let suite = "NotesCal.UITests"
+        UserDefaults().removePersistentDomain(forName: suite)
+        return UserDefaults(suiteName: suite)!
+    }()
+
     private let calendarService = CalendarService()
     private let notesService = NotesService()
     private var observer: NSObjectProtocol?
@@ -116,24 +127,24 @@ final class Store: ObservableObject {
     /// Note sourceID → identifier of the event it was turned into, so changing
     /// the priority again moves that event instead of making another one.
     private var noteEventIDs: [String: String] =
-        UserDefaults.standard.dictionary(forKey: noteEventsKey) as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(noteEventIDs, forKey: Self.noteEventsKey) }
+        Store.defaults.dictionary(forKey: noteEventsKey) as? [String: String] ?? [:] {
+        didSet { Store.defaults.set(noteEventIDs, forKey: Self.noteEventsKey) }
     }
 
     init() {
-        if let saved = UserDefaults.standard.array(forKey: Self.completedKey) as? [String] {
+        if let saved = Store.defaults.array(forKey: Self.completedKey) as? [String] {
             completedNoteIDs = Set(saved)
         }
-        if UserDefaults.standard.object(forKey: Self.hideCompletedKey) != nil {
-            hideCompleted = UserDefaults.standard.bool(forKey: Self.hideCompletedKey)
+        if Store.defaults.object(forKey: Self.hideCompletedKey) != nil {
+            hideCompleted = Store.defaults.bool(forKey: Self.hideCompletedKey)
         }
-        if UserDefaults.standard.object(forKey: Self.hideNotesInTimelineKey) != nil {
-            hideNotesInTimeline = UserDefaults.standard.bool(forKey: Self.hideNotesInTimelineKey)
+        if Store.defaults.object(forKey: Self.hideNotesInTimelineKey) != nil {
+            hideNotesInTimeline = Store.defaults.bool(forKey: Self.hideNotesInTimelineKey)
         }
-        if let saved = UserDefaults.standard.dictionary(forKey: Self.prioritiesKey) as? [String: Int] {
+        if let saved = Store.defaults.dictionary(forKey: Self.prioritiesKey) as? [String: Int] {
             notePriorities = saved
         }
-        if let saved = UserDefaults.standard.dictionary(forKey: Self.dateOverridesKey) as? [String: Double] {
+        if let saved = Store.defaults.dictionary(forKey: Self.dateOverridesKey) as? [String: Double] {
             noteDateOverrides = saved
         }
         // Reload events whenever Calendar data changes anywhere on the system.
@@ -157,6 +168,10 @@ final class Store: ObservableObject {
     }
 
     func refresh() async {
+        if Self.isUITest {
+            notes = UITestFixtures.notes(today: Date(), calendar: .current).map(applyingDateOverride)
+            return
+        }
         isLoading = true
         defer { isLoading = false }
         async let e: Void = loadEvents()
@@ -166,6 +181,7 @@ final class Store: ObservableObject {
     }
 
     func loadEvents() async {
+        guard !Self.isUITest else { return }
         guard await calendarService.requestAccess() else {
             calendarIssue = "Calendar access is off. Allow NotesCal under Privacy & Security → Calendars."
             events = []
@@ -189,6 +205,7 @@ final class Store: ObservableObject {
     /// Called from loadEvents: EventKit's change notification and the date
     /// range cover both calendars and reminders.
     func loadReminders() async {
+        guard !Self.isUITest else { return }
         guard await calendarService.requestReminderAccess() else {
             remindersIssue = "Reminders access is off. Allow NotesCal under Privacy & Security → Reminders."
             reminders = []
@@ -202,6 +219,7 @@ final class Store: ObservableObject {
     }
 
     func loadNotes() async {
+        guard !Self.isUITest else { return }
         do {
             let snapshot = try await notesService.fetchNotes()
             notes = snapshot.notes.map(applyingDateOverride)
@@ -325,6 +343,7 @@ final class Store: ObservableObject {
     // MARK: - Actions
 
     func noteBody(for note: TimelineItem) async throws -> String {
+        if Self.isUITest { return note.detailText ?? "" }
         var text = try await notesService.plaintext(ofNoteID: note.sourceID)
         // Notes repeats the title as the first line; drop it since the detail view shows it.
         if text.hasPrefix(note.title) {
@@ -337,7 +356,8 @@ final class Store: ObservableObject {
 
     /// Ordered text/image blocks for a note (images de-duplicated, document order).
     func noteBlocks(for note: TimelineItem) async throws -> [NoteBlock] {
-        try await notesService.noteBlocks(ofNoteID: note.sourceID)
+        if Self.isUITest { return [.text(note.detailText ?? "")] }
+        return try await notesService.noteBlocks(ofNoteID: note.sourceID)
     }
 
     func createNote(for event: TimelineItem) async {
@@ -412,13 +432,13 @@ final class Store: ObservableObject {
     }
 
     private static func persistPriorities(_ map: [String: Int]) {
-        UserDefaults.standard.set(map, forKey: prioritiesKey)
+        Store.defaults.set(map, forKey: prioritiesKey)
     }
 
 
 
     private static func persistCompleted(_ ids: Set<String>) {
-        UserDefaults.standard.set(Array(ids), forKey: completedKey)
+        Store.defaults.set(Array(ids), forKey: completedKey)
     }
 
     // MARK: - Priority filter and note → event conversion
@@ -531,7 +551,7 @@ final class Store: ObservableObject {
     func move(_ item: TimelineItem, toDay day: Date) async {
         let cal = Calendar.current
         let days = TimelineLogic.dayOffset(from: item.date, to: day, calendar: cal)
-        dragLog.info("move \(item.kind.rawValue, privacy: .public) from \(item.date.formatted(), privacy: .public) to day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public): \(days, privacy: .public) days")
+        dragLog.notice("move \(item.kind.rawValue, privacy: .public) from \(item.date.formatted(), privacy: .public) to day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public): \(days, privacy: .public) days")
         guard days != 0 else { return }
 
         switch item.kind {
