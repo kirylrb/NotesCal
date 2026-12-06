@@ -7,41 +7,69 @@ private let dropLog = Logger(subsystem: "com.example.NotesCal", category: "drag"
 
 // MARK: - Timeline (dated)
 
+/// The day-grouped timeline. A ScrollView with a LazyVStack rather than a
+/// List: a macOS List is an NSTableView, which takes over drags inside it and
+/// delivered drops to the wrong row (or not at all), so rows were not
+/// reliably movable between days. Selection is handled here instead.
 struct TimelineList: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
         ScrollViewReader { proxy in
-            List(selection: $store.selection) {
-                ForEach(store.sections) { section in
-                    Section {
-                        if section.items.isEmpty {
-                            Text("Nothing scheduled").foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    ForEach(store.sections) { section in
+                        Section {
+                            if section.items.isEmpty {
+                                Text("Nothing scheduled")
+                                    .foregroundStyle(.secondary)
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                    .dayDropTarget(section.day)
+                            }
+                            ForEach(section.items) { item in
+                                TimelineRow(item: item, isSelected: store.selection == item.id)
+                                    .dayDropTarget(section.day, row: item)
+                            }
+                        } header: {
+                            DayHeader(day: section.day, count: section.items.count,
+                                      isTargeted: store.dropTargetDay == section.day)
+                                .contentShape(Rectangle())
                                 .dayDropTarget(section.day)
+                                .accessibilityIdentifier(TimelineLogic.dayIdentifier(section.day, calendar: .current))
+                                .id(section.day)
                         }
-                        ForEach(section.items) { item in
-                            RowView(item: item).tag(item.id)
-                                .listRowSeparator(.visible)
-                                .onDrag {
-                                    store.draggedItemID = item.id
-                                    return NSItemProvider(object: Store.dragPayload(for: item) as NSString)
-                                }
-                                .dayDropTarget(section.day, row: item)
-                        }
-                    } header: {
-                        DayHeader(day: section.day, count: section.items.count,
-                                  isTargeted: store.dropTargetDay == section.day)
-                            .contentShape(Rectangle())
-                            .dayDropTarget(section.day)
-                            .id(section.day)
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
             }
-            .listStyle(.inset)
+            .background(Color(nsColor: .textBackgroundColor))
+            .focusable()
+            .focusEffectDisabled()
+            .onKeyPress(.downArrow) { moveSelection(by: 1, proxy) }
+            .onKeyPress(.upArrow) { moveSelection(by: -1, proxy) }
             .onChange(of: store.events.count) { scrollToToday(proxy) }
             .onChange(of: store.notes.count) { scrollToToday(proxy) }
             .onChange(of: store.range) { scrollToToday(proxy) }
+            .accessibilityIdentifier("timeline")
         }
+    }
+
+    /// Arrow keys move the selection through the visible rows, like a List.
+    private func moveSelection(by step: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
+        let ids = store.sections.flatMap { $0.items.map(\.id) }
+        guard !ids.isEmpty else { return .ignored }
+        let next: Int
+        if let current = store.selection, let i = ids.firstIndex(of: current) {
+            next = min(max(i + step, 0), ids.count - 1)
+        } else {
+            next = step > 0 ? 0 : ids.count - 1
+        }
+        store.selection = ids[next]
+        proxy.scrollTo(ids[next])
+        return .handled
     }
 
     private func scrollToToday(_ proxy: ScrollViewProxy) {
@@ -50,7 +78,36 @@ struct TimelineList: View {
             proxy.scrollTo(today, anchor: .top)
         }
     }
+}
 
+/// One selectable, draggable timeline row with a hairline under it.
+private struct TimelineRow: View {
+    @EnvironmentObject var store: Store
+    let item: TimelineItem
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            RowView(item: item)
+                .padding(.horizontal, 6)
+                .background {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(isSelected ? Color.accentColor.opacity(0.18) : .clear)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { store.selection = item.id }
+            Divider().padding(.leading, 34)
+        }
+        .id(item.id)
+        .onDrag {
+            store.draggedItemID = item.id
+            dropLog.notice("drag started: \(item.kind.rawValue, privacy: .public) \(item.title, privacy: .private)")
+            return NSItemProvider(object: Store.dragPayload(for: item) as NSString)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(TimelineLogic.rowIdentifier(item, calendar: .current))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
 }
 
 /// Todoist-style day header: bold relative day ("Today"), the date in a lighter
@@ -86,6 +143,7 @@ private struct DayHeader: View {
             Divider()
         }
         .padding(.top, 8)
+        .background(Color(nsColor: .textBackgroundColor))
     }
 }
 
@@ -142,7 +200,7 @@ private struct DayDropDelegate: DropDelegate {
         guard store.canDrop(onto: day),
               let provider = info.itemProviders(for: [.utf8PlainText]).first else { return false }
         let day = day, row = row, store = store
-        dropLog.info("drop on day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public), row \(row?.title ?? "header", privacy: .public)")
+        dropLog.notice("drop on day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public), \(row == nil ? "header" : "row", privacy: .public)")
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let payload = object as? String else { return }
             Task { @MainActor in _ = store.handleDrop([payload], onto: day, row: row) }
