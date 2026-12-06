@@ -1,4 +1,5 @@
-# Builds NotesCal and runs its unit tests (Tests/NotesCalTests) on GitHub.
+# Builds NotesCal and runs its unit tests (Tests/NotesCalTests) and UI tests
+# (UITests/) on GitHub.
 # Tests are not part of the local build (build.sh / dev-reload hooks).
 name: Swift
 
@@ -24,3 +25,7 @@ jobs:
       run: swift build
     - name: Run tests
       run: swift test
+    # End-to-end drag-and-drop tests: launch the app with fixture data and
+    # drive it with real mouse events through the Accessibility API.
+    - name: Run UI tests
+      run: UITests/run-ui-tests.sh

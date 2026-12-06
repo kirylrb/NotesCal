@@ -154,3 +154,5 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 ## Tests
 
 Unit tests for the timeline logic live in `Tests/NotesCalTests` (Swift Testing) and run on GitHub Actions for every push and pull request to `main` (`.github/workflows/swift.yml`, on the `xcode-27` runner for the macOS 27 SDK). The local build (`build.sh`, the commit hooks) doesn't run them; run `swift test` yourself if you want to.
+
+UI tests for drag and drop live in `UITests/` and run in the same workflow after the unit tests. `UITests/run-ui-tests.sh` builds the app, launches it with `NOTESCAL_UI_TEST=1` (three fixture notes, no Calendar/Notes/Reminders access, settings in a throwaway `NotesCal.UITests` defaults domain), finds rows and day headers by accessibility identifier (`timeline.row.<yyyy-MM-dd>.<title>`, `timeline.day.<yyyy-MM-dd>`) and drags with real mouse events, then checks which day each note ended up under. To run them locally, give your terminal Accessibility permission (System Settings → Privacy & Security → Accessibility) and keep your hands off the mouse for ~20 seconds.
