@@ -8,14 +8,13 @@ struct SidebarView: View {
 
     var body: some View {
         List {
-            if let issue = store.calendarIssue {
-                IssueView(text: issue, pane: "Privacy_Calendars")
-            }
-            if let issue = store.remindersIssue {
-                IssueView(text: issue, pane: "Privacy_Reminders")
-            }
-            if let issue = store.notesIssue {
-                IssueView(text: issue, pane: "Privacy_Automation")
+            // Problems with Calendar, Reminders or Notes, each with a link to its privacy pane.
+            ForEach([
+                (store.calendarIssue, "Privacy_Calendars"),
+                (store.remindersIssue, "Privacy_Reminders"),
+                (store.notesIssue, "Privacy_Automation"),
+            ], id: \.1) { issue, pane in
+                if let issue { IssueView(text: issue, pane: pane) }
             }
 
             Section("Calendars") {
@@ -122,13 +121,7 @@ struct PriorityCalendarRow: View {
         SourceToggle(source: source)
             // Highlight drawn outside the row so the checkbox lines up with
             // the other calendars.
-            .background {
-                if store.dropTargetPriority == priority {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.accentColor.opacity(0.15))
-                        .padding(-3)
-                }
-            }
+            .dropHighlight(store.dropTargetPriority == priority, outset: 3)
             .help("Drop a note here to make it an event in “\(priority.title)”. Drag this onto a note to give it this priority.")
             .onDrag {
                 store.draggedItemID = nil

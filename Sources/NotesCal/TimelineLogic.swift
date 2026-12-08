@@ -137,4 +137,23 @@ enum TimelineLogic {
               let raw = Int(payload.dropFirst(priorityPrefix.count)) else { return nil }
         return NotePriority(rawValue: raw)
     }
+
+    // MARK: - Accessibility identifiers (used by the UI tests)
+
+    /// "2026-12-06": a day as it appears in timeline accessibility identifiers.
+    static func dayKey(_ day: Date, calendar cal: Calendar) -> String {
+        let c = cal.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
+    /// Identifier of a day header: "timeline.day.2026-12-06".
+    static func dayIdentifier(_ day: Date, calendar cal: Calendar) -> String {
+        "timeline.day." + dayKey(day, calendar: cal)
+    }
+
+    /// Identifier of a row, including the day it is shown under, so a UI test
+    /// can tell where a dropped row ended up: "timeline.row.2026-12-06.Title".
+    static func rowIdentifier(_ item: TimelineItem, calendar cal: Calendar) -> String {
+        "timeline.row." + dayKey(item.date, calendar: cal) + "." + item.title
+    }
 }

@@ -3,7 +3,19 @@ import AppKit
 import EventKit
 import os
 
-private let dragLog = Logger(subsystem: "com.example.NotesCal", category: "drag")
+/// Drag-and-drop trace: the unified log (subsystem com.example.NotesCal,
+/// category drag) and, in UI-test mode, stderr, so the UI test output shows
+/// how far a drag got.
+enum DragTrace {
+    private static let logger = Logger(subsystem: "com.example.NotesCal", category: "drag")
+
+    static func note(_ message: String) {
+        logger.notice("\(message, privacy: .public)")
+        if Store.isUITest {
+            FileHandle.standardError.write(Data("[NotesCal] \(message)\n".utf8))
+        }
+    }
+}
 
 @MainActor
 final class Store: ObservableObject {
@@ -51,11 +63,11 @@ final class Store: ObservableObject {
     @Published var selection: String?
     @Published var search = ""
     /// Timeline date range; remembered between launches.
-    @Published var range: Range = UserDefaults.standard.string(forKey: "NotesCal.range")
+    @Published var range: Range = Store.defaults.string(forKey: Keys.range)
         .flatMap(Range.init(rawValue:)) ?? .month {
         didSet {
             guard oldValue != range else { return }
-            UserDefaults.standard.set(range.rawValue, forKey: "NotesCal.range")
+            Store.defaults.set(range.rawValue, forKey: Keys.range)
             Task { await loadEvents() }
         }
     }
@@ -66,25 +78,25 @@ final class Store: ObservableObject {
     @Published var remindersIssue: String?
     @Published var isLoading = false
     /// Note sourceIDs the user marked done (local todo state, not in Notes.app).
-    @Published var completedNoteIDs: Set<String> = [] {
-        didSet { Self.persistCompleted(completedNoteIDs) }
+    @Published var completedNoteIDs = Set(Store.defaults.value(forKey: Keys.completed, default: [String]())) {
+        didSet { Store.defaults.set(Array(completedNoteIDs), forKey: Keys.completed) }
     }
     /// Note sourceID → priority raw value (local; not written into Notes.app).
-    @Published var notePriorities: [String: Int] = [:] {
-        didSet { Self.persistPriorities(notePriorities) }
+    @Published var notePriorities = Store.defaults.value(forKey: Keys.priorities, default: [String: Int]()) {
+        didSet { Store.defaults.set(notePriorities, forKey: Keys.priorities) }
     }
     /// When true, completed notes are filtered out of the timeline and All notes lists.
-    @Published var hideCompleted = true {
-        didSet { UserDefaults.standard.set(hideCompleted, forKey: Self.hideCompletedKey) }
+    @Published var hideCompleted = Store.defaults.value(forKey: Keys.hideCompleted, default: true) {
+        didSet { Store.defaults.set(hideCompleted, forKey: Keys.hideCompleted) }
     }
     /// Timeline only: hide all notes from the day list.
-    @Published var hideNotesInTimeline = false {
-        didSet { UserDefaults.standard.set(hideNotesInTimeline, forKey: Self.hideNotesInTimelineKey) }
+    @Published var hideNotesInTimeline = Store.defaults.value(forKey: Keys.hideNotesInTimeline, default: false) {
+        didSet { Store.defaults.set(hideNotesInTimeline, forKey: Keys.hideNotesInTimeline) }
     }
     /// Note sourceID → date (seconds since 1970) the user dragged the note to.
     /// Notes.app's modification date is read-only, so this lives in NotesCal only.
-    @Published var noteDateOverrides: [String: Double] = [:] {
-        didSet { UserDefaults.standard.set(noteDateOverrides, forKey: Self.dateOverridesKey) }
+    @Published var noteDateOverrides = Store.defaults.value(forKey: Keys.dateOverrides, default: [String: Double]()) {
+        didSet { Store.defaults.set(noteDateOverrides, forKey: Keys.dateOverrides) }
     }
     /// Timeline day currently under a drag (for highlighting), with a per-day
     /// enter/exit count so moving between rows of the same day doesn't flicker.
@@ -101,41 +113,54 @@ final class Store: ObservableObject {
     /// Bumped after an edit so detail views reload body/title without re-selecting.
     @Published var contentRevision: Int = 0
 
+    /// UI-test mode (NOTESCAL_UI_TEST=1, set by UITests/run-ui-tests.sh): fixed
+    /// fixture notes, no Calendar/Notes/Reminders access, and settings kept in a
+    /// throwaway defaults domain so the user's own settings are never touched.
+    nonisolated static let isUITest = ProcessInfo.processInfo.environment["NOTESCAL_UI_TEST"] == "1"
+    static let defaults: UserDefaults = {
+        guard isUITest else { return .standard }
+        let suite = "NotesCal.UITests"
+        UserDefaults().removePersistentDomain(forName: suite)
+        return UserDefaults(suiteName: suite)!
+    }()
+
     private let calendarService = CalendarService()
     private let notesService = NotesService()
     private var observer: NSObjectProtocol?
     private var priorityCalendarsReady = false
 
-    private static let completedKey = "NotesCal.completedNoteIDs"
-    private static let hideCompletedKey = "NotesCal.hideCompleted"
-    private static let hideNotesInTimelineKey = "NotesCal.hideNotesInTimeline"
-    private static let prioritiesKey = "NotesCal.notePriorities"
-    private static let dateOverridesKey = "NotesCal.noteDateOverrides"
-    private static let noteEventsKey = "NotesCal.noteEventIDs"
+    /// UserDefaults keys of the settings and local data kept between launches.
+    private enum Keys {
+        static let range = "NotesCal.range"
+        static let completed = "NotesCal.completedNoteIDs"
+        static let hideCompleted = "NotesCal.hideCompleted"
+        static let hideNotesInTimeline = "NotesCal.hideNotesInTimeline"
+        static let priorities = "NotesCal.notePriorities"
+        static let dateOverrides = "NotesCal.noteDateOverrides"
+        static let noteEvents = "NotesCal.noteEventIDs"
+        static let eventNotes = "NotesCal.eventNoteIDs"
+        static let noteSchedules = "NotesCal.noteSchedules"
+    }
 
     /// Note sourceID → identifier of the event it was turned into, so changing
     /// the priority again moves that event instead of making another one.
-    private var noteEventIDs: [String: String] =
-        UserDefaults.standard.dictionary(forKey: noteEventsKey) as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(noteEventIDs, forKey: Self.noteEventsKey) }
+    private var noteEventIDs = Store.defaults.value(forKey: Keys.noteEvents, default: [String: String]()) {
+        didSet { Store.defaults.set(noteEventIDs, forKey: Keys.noteEvents) }
+    }
+
+    /// Event sourceID → id of the note made for it with "New note for this
+    /// event", so converting the event folds that note in instead of leaving it.
+    private var eventNoteIDs = Store.defaults.value(forKey: Keys.eventNotes, default: [String: String]()) {
+        didSet { Store.defaults.set(eventNoteIDs, forKey: Keys.eventNotes) }
+    }
+
+    /// Note sourceID → time and options of the event or reminder it was
+    /// converted from (Notes can't store them), used when converting it back.
+    private var noteSchedules = Store.defaults.decoded([String: NoteSchedule].self, forKey: Keys.noteSchedules) ?? [:] {
+        didSet { Store.defaults.setEncoded(noteSchedules, forKey: Keys.noteSchedules) }
     }
 
     init() {
-        if let saved = UserDefaults.standard.array(forKey: Self.completedKey) as? [String] {
-            completedNoteIDs = Set(saved)
-        }
-        if UserDefaults.standard.object(forKey: Self.hideCompletedKey) != nil {
-            hideCompleted = UserDefaults.standard.bool(forKey: Self.hideCompletedKey)
-        }
-        if UserDefaults.standard.object(forKey: Self.hideNotesInTimelineKey) != nil {
-            hideNotesInTimeline = UserDefaults.standard.bool(forKey: Self.hideNotesInTimelineKey)
-        }
-        if let saved = UserDefaults.standard.dictionary(forKey: Self.prioritiesKey) as? [String: Int] {
-            notePriorities = saved
-        }
-        if let saved = UserDefaults.standard.dictionary(forKey: Self.dateOverridesKey) as? [String: Double] {
-            noteDateOverrides = saved
-        }
         // Reload events whenever Calendar data changes anywhere on the system.
         observer = NotificationCenter.default.addObserver(
             forName: .EKEventStoreChanged, object: nil, queue: .main
@@ -157,6 +182,10 @@ final class Store: ObservableObject {
     }
 
     func refresh() async {
+        if Self.isUITest {
+            notes = UITestFixtures.notes(today: Date(), calendar: .current).map(applyingDateOverride)
+            return
+        }
         isLoading = true
         defer { isLoading = false }
         async let e: Void = loadEvents()
@@ -165,9 +194,67 @@ final class Store: ObservableObject {
         await n
     }
 
-    func loadEvents() async {
+    /// Asks for Calendar access; when it's off, says so in the sidebar.
+    private func hasCalendarAccess() async -> Bool {
         guard await calendarService.requestAccess() else {
             calendarIssue = "Calendar access is off. Allow NotesCal under Privacy & Security → Calendars."
+            return false
+        }
+        return true
+    }
+
+    /// Asks for Reminders access; when it's off, says so in the sidebar.
+    private func hasReminderAccess() async -> Bool {
+        guard await calendarService.requestReminderAccess() else {
+            remindersIssue = "Reminders access is off. Allow NotesCal under Privacy & Security → Reminders."
+            return false
+        }
+        return true
+    }
+
+    /// Shows an error in the sidebar next to the app it concerns.
+    private func report(_ message: String, for kind: ItemKind) {
+        switch kind {
+        case .event: calendarIssue = message
+        case .reminder: remindersIssue = message
+        case .note: notesIssue = message
+        }
+    }
+
+    /// Runs a change to Calendar, Reminders or Notes, then reloads that kind
+    /// and refreshes the detail view; a failure is shown in the sidebar.
+    private func applyChange(to kind: ItemKind, _ change: () async throws -> Void) async {
+        do {
+            try await change()
+            await reload(kind)
+            contentRevision += 1
+        } catch {
+            report(error.localizedDescription, for: kind)
+        }
+    }
+
+    /// Selects the item with `id`; failing that (it moved, or lies outside the
+    /// date range), the first item from `sourceID`. Otherwise keeps `id` (or,
+    /// with no id, the current selection).
+    private func select(_ id: String?, sourceID: String? = nil) {
+        let all = events + reminders + notes
+        selection = all.first { $0.id == id }?.id
+            ?? sourceID.flatMap { s in all.first { $0.sourceID == s }?.id }
+            ?? id ?? selection
+    }
+
+    /// Reloads the items of one kind (events also reload reminders).
+    private func reload(_ kind: ItemKind) async {
+        switch kind {
+        case .event: await loadEvents()
+        case .reminder: await loadReminders()
+        case .note: await loadNotes()
+        }
+    }
+
+    func loadEvents() async {
+        guard !Self.isUITest else { return }
+        guard await hasCalendarAccess() else {
             events = []
             return
         }
@@ -189,8 +276,8 @@ final class Store: ObservableObject {
     /// Called from loadEvents: EventKit's change notification and the date
     /// range cover both calendars and reminders.
     func loadReminders() async {
-        guard await calendarService.requestReminderAccess() else {
-            remindersIssue = "Reminders access is off. Allow NotesCal under Privacy & Security → Reminders."
+        guard !Self.isUITest else { return }
+        guard await hasReminderAccess() else {
             reminders = []
             reminderSources = []
             return
@@ -202,6 +289,7 @@ final class Store: ObservableObject {
     }
 
     func loadNotes() async {
+        guard !Self.isUITest else { return }
         do {
             let snapshot = try await notesService.fetchNotes()
             notes = snapshot.notes.map(applyingDateOverride)
@@ -222,7 +310,7 @@ final class Store: ObservableObject {
         let smart = smartFolders.keys.map {
             SourceInfo(key: "smart:" + $0, name: $0, color: .notesFolder, isSmartFolder: true)
         }
-        return (folders + smart).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return (folders + smart).sorted(byName: \.name)
     }
 
     func visibility(for key: String) -> Binding<Bool> {
@@ -325,6 +413,7 @@ final class Store: ObservableObject {
     // MARK: - Actions
 
     func noteBody(for note: TimelineItem) async throws -> String {
+        if Self.isUITest { return note.detailText ?? "" }
         var text = try await notesService.plaintext(ofNoteID: note.sourceID)
         // Notes repeats the title as the first line; drop it since the detail view shows it.
         if text.hasPrefix(note.title) {
@@ -337,26 +426,29 @@ final class Store: ObservableObject {
 
     /// Ordered text/image blocks for a note (images de-duplicated, document order).
     func noteBlocks(for note: TimelineItem) async throws -> [NoteBlock] {
-        try await notesService.noteBlocks(ofNoteID: note.sourceID)
+        if Self.isUITest { return [.text(note.detailText ?? "")] }
+        return try await notesService.noteBlocks(ofNoteID: note.sourceID)
     }
 
-    func createNote(for event: TimelineItem) async {
-        let day = event.date.formatted(date: .abbreviated, time: .omitted)
-        let title = "\(event.title) — \(day)"
-        var lines: [String] = []
-        if event.isAllDay {
-            lines.append("When: \(day) (all day)")
-        } else {
-            lines.append("When: \(event.date.formatted(date: .abbreviated, time: .shortened))")
-        }
-        if let loc = event.location, !loc.isEmpty { lines.append("Where: \(loc)") }
-        lines.append("Calendar: \(event.container)")
+    /// Title of the note "New note for this event" makes.
+    private static func eventNoteTitle(for event: TimelineItem) -> String {
+        "\(event.title) — \(event.date.formatted(date: .abbreviated, time: .omitted))"
+    }
 
+    /// A note for an event (When/Where/Calendar lines, then room to type),
+    /// linked to it so converting the event later folds the note in.
+    func createNote(for event: TimelineItem) async {
+        let title = Self.eventNoteTitle(for: event)
+        let header = ItemConversion.noteHeader(for: ConvertedContent(
+            title: event.title, start: event.date, end: event.endDate, isAllDay: event.isAllDay,
+            location: event.location, url: event.url, containerName: event.container, sourceKind: .event
+        ))
         do {
-            let id = try await notesService.createNote(title: title, lines: lines)
+            let id = try await notesService.createNote(title: title, lines: header)
             guard !id.isEmpty else { return }
+            eventNoteIDs[event.sourceID] = id
             let item = TimelineItem(
-                id: "note:\(id)", kind: .note, sourceID: id,
+                id: TimelineItem.noteID(id), kind: .note, sourceID: id,
                 title: title, date: Date(), container: "Notes", color: .yellow
             )
             notes.insert(item, at: 0)
@@ -364,6 +456,155 @@ final class Store: ObservableObject {
         } catch {
             notesIssue = error.localizedDescription
         }
+    }
+
+    // MARK: - Converting between events, notes and reminders
+
+    /// Turns an item into another kind, carrying over its title, text, time
+    /// (all-day or not, end), location, link, alarms, repeat rules, priority and
+    /// done state where the target can hold them. Once the new item exists the
+    /// original is removed (for a repeating event, only this occurrence), and so
+    /// are copies NotesCal made of it (see `linkedCopies`), so nothing is left twice.
+    func convert(_ item: TimelineItem, to target: ItemKind) async {
+        guard item.kind != target, !Self.isUITest else { return }
+        do {
+            var content = try await convertedContent(of: item)
+            let copies = linkedCopies(of: item)
+            // Text typed into a note made for this event moves into the new item.
+            for note in copies.fold {
+                let body = ItemConversion.strippingEventNoteHeader(
+                    (try? await noteBody(for: note)) ?? ""
+                )
+                content.notes = ItemConversion.appending(body, to: content.notes)
+            }
+            let newID: String
+            switch target {
+            case .event:
+                guard await hasCalendarAccess() else { return }
+                newID = try calendarService.createEvent(from: content).id
+            case .reminder:
+                guard await hasReminderAccess() else { return }
+                newID = try calendarService.createReminder(from: content)
+            case .note:
+                newID = try await createNote(from: content)
+            }
+
+            do {
+                try await deleteItem(item)
+            } catch {
+                report("Made the \(target.displayName.lowercased()), but couldn't remove the original: "
+                       + error.localizedDescription, for: item.kind)
+            }
+            for copy in copies.fold + copies.drop {
+                do {
+                    try await deleteItem(copy)
+                } catch {
+                    report("Couldn't remove “\(copy.title)”: " + error.localizedDescription, for: copy.kind)
+                }
+            }
+            if let eventID = copies.eventID {
+                try? calendarService.deleteEvent(identifier: eventID)
+            }
+            eventNoteIDs.removeValue(forKey: item.sourceID)
+            await reload(target)
+            contentRevision += 1
+            select(newID)
+        } catch {
+            report(error.localizedDescription, for: target)
+        }
+    }
+
+    /// Items NotesCal made from `item` that would be left as duplicates:
+    /// `fold` – notes made with "New note for this event" (their text is kept);
+    /// `drop` – done notes this event was made from by setting a priority;
+    /// `eventID` – the event a note was turned into by setting its priority.
+    private func linkedCopies(of item: TimelineItem) -> (fold: [TimelineItem], drop: [TimelineItem], eventID: String?) {
+        switch item.kind {
+        case .event:
+            let linkedID = eventNoteIDs[item.sourceID]
+            let title = Self.eventNoteTitle(for: item)
+            let fold = notes.filter { $0.sourceID == linkedID || $0.title == title }
+            let drop = notes.filter { note in
+                noteEventIDs[note.sourceID] == item.sourceID
+                    && !fold.contains { $0.sourceID == note.sourceID }
+            }
+            return (fold, drop, nil)
+        case .note:
+            return ([], [], noteEventIDs[item.sourceID])
+        case .reminder:
+            return ([], [], nil)
+        }
+    }
+
+    private func convertedContent(of item: TimelineItem) async throws -> ConvertedContent {
+        switch item.kind {
+        case .event:
+            guard await hasCalendarAccess() else { throw CalendarEditError.notFound }
+            return try calendarService.content(ofEvent: item.sourceID, occurrenceStart: item.date)
+        case .reminder:
+            guard await hasReminderAccess() else { throw CalendarEditError.reminderNotFound }
+            return try calendarService.content(ofReminder: item.sourceID)
+        case .note:
+            let body = try await noteBody(for: item)
+            var c = ConvertedContent(
+                title: item.title,
+                notes: body,
+                start: Calendar.current.startOfDay(for: item.date),
+                isAllDay: true,
+                containerName: item.container,
+                sourceKind: .note
+            )
+            c.isCompleted = isNoteCompleted(item)
+            c.reminderPriority = ItemConversion.reminderPriority(for: notePriority(for: item))
+            if var s = noteSchedules[item.sourceID] {
+                // Moved in NotesCal since: follow it to the new day.
+                if item.originalDate != nil {
+                    s = ItemConversion.shifted(s, toDay: item.date, calendar: .current)
+                }
+                c.start = s.start
+                c.end = s.end
+                c.isAllDay = s.isAllDay
+                c.location = s.location
+                c.url = s.url
+                c.notes = ItemConversion.strippingHeader(s.header, from: body)
+                c.reminderPriority = notePriorities[item.sourceID] == nil
+                    ? s.reminderPriority : c.reminderPriority
+                c.alarms = s.alarmOffsets.map { EKAlarm(relativeOffset: $0) }
+                    + s.alarmDates.map { EKAlarm(absoluteDate: $0) }
+            }
+            if c.notes?.isEmpty == true { c.notes = nil }
+            return c
+        }
+    }
+
+    /// New note with the content's text under a header with its time and
+    /// details; the time and options are also kept locally for converting back.
+    /// Returns the note's TimelineItem id.
+    private func createNote(from c: ConvertedContent) async throws -> String {
+        let header = ItemConversion.noteHeader(for: c)
+        let id = try await notesService.createNote(
+            title: c.title, lines: ItemConversion.noteLines(header: header, notes: c.notes)
+        )
+        guard !id.isEmpty else { throw CalendarEditError.notFound }
+        noteSchedules[id] = NoteSchedule(
+            start: c.start,
+            end: c.end,
+            isAllDay: c.isAllDay,
+            location: c.location,
+            url: c.url,
+            alarmOffsets: c.alarms.filter { $0.absoluteDate == nil }.map(\.relativeOffset),
+            alarmDates: c.alarms.compactMap(\.absoluteDate),
+            reminderPriority: c.reminderPriority,
+            header: header
+        )
+        if c.isCompleted { completedNoteIDs.insert(id) }
+        let priority = ItemConversion.notePriority(forReminderPriority: c.reminderPriority)
+        if priority != .schedule { notePriorities[id] = priority.rawValue }
+        // Show the note on the item's day rather than today (its edit date).
+        if let override = TimelineLogic.noteDateOverride(realEditDate: Date(), moved: c.start, calendar: .current) {
+            noteDateOverrides[id] = override.timeIntervalSince1970
+        }
+        return TimelineItem.noteID(id)
     }
 
     // MARK: - Todo (completed notes)
@@ -411,16 +652,6 @@ final class Store: ObservableObject {
         notePriorities = next
     }
 
-    private static func persistPriorities(_ map: [String: Int]) {
-        UserDefaults.standard.set(map, forKey: prioritiesKey)
-    }
-
-
-
-    private static func persistCompleted(_ ids: Set<String>) {
-        UserDefaults.standard.set(Array(ids), forKey: completedKey)
-    }
-
     // MARK: - Priority filter and note → event conversion
 
     private func priorityCalendarID(_ p: NotePriority) throws -> String {
@@ -431,11 +662,7 @@ final class Store: ObservableObject {
     /// from it earlier, or creates an all-day event on the note's Timeline day
     /// (with the note's text). Then marks the note done.
     func convertToEvent(_ note: TimelineItem) async {
-        guard note.kind == .note else { return }
-        guard await calendarService.requestAccess() else {
-            calendarIssue = "Calendar access is off. Allow NotesCal under Privacy & Security → Calendars."
-            return
-        }
+        guard note.kind == .note, await hasCalendarAccess() else { return }
         let p = notePriority(for: note)
         do {
             let calendarID = try priorityCalendarID(p)
@@ -445,15 +672,15 @@ final class Store: ObservableObject {
                 eventID = nil   // deleted in Calendar since; make a new one
             }
             if eventID == nil {
-                let body = (try? await noteBody(for: note)) ?? ""
-                let day = Calendar.current.startOfDay(for: note.date)
                 let created = try calendarService.createEvent(
-                    title: note.title,
-                    location: nil,
-                    notes: body.isEmpty ? nil : body,
-                    start: day,
-                    end: day,
-                    isAllDay: true,
+                    from: ConvertedContent(
+                        title: note.title,
+                        notes: (try? await noteBody(for: note))?.nilIfBlank,
+                        start: Calendar.current.startOfDay(for: note.date),
+                        isAllDay: true,
+                        containerName: p.title,
+                        sourceKind: .note
+                    ),
                     calendarIdentifier: calendarID
                 )
                 eventID = created.sourceID
@@ -463,9 +690,7 @@ final class Store: ObservableObject {
             let wasSelected = selection == note.id
             await loadEvents()
             contentRevision += 1
-            if wasSelected, let match = events.first(where: { $0.sourceID == eventID }) {
-                selection = match.id
-            }
+            if wasSelected, let eventID { select(nil, sourceID: eventID) }
         } catch {
             calendarIssue = error.localizedDescription
         }
@@ -531,35 +756,28 @@ final class Store: ObservableObject {
     func move(_ item: TimelineItem, toDay day: Date) async {
         let cal = Calendar.current
         let days = TimelineLogic.dayOffset(from: item.date, to: day, calendar: cal)
-        dragLog.info("move \(item.kind.rawValue, privacy: .public) from \(item.date.formatted(), privacy: .public) to day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public): \(days, privacy: .public) days")
+        DragTrace.note("move \(item.kind.rawValue) from \(item.date.formatted()) to day \(day.formatted(date: .abbreviated, time: .omitted)): \(days) days")
         guard days != 0 else { return }
 
         switch item.kind {
         case .event:
-            guard await calendarService.requestAccess() else { return }
-            do {
-                let start = try calendarService.moveEvent(
+            guard await hasCalendarAccess() else { return }
+            let wasSelected = selection == item.id
+            var start = item.date
+            await applyChange(to: .event) {
+                start = try self.calendarService.moveEvent(
                     sourceID: item.sourceID, occurrenceStart: item.date, byDays: days
                 )
-                let wasSelected = selection == item.id
-                await loadEvents()
-                contentRevision += 1
-                let newID = "event:\(item.sourceID)@\(start.timeIntervalSince1970)"
-                if wasSelected, events.contains(where: { $0.id == newID }) { selection = newID }
-            } catch {
-                calendarIssue = error.localizedDescription
             }
+            // An occurrence's id includes its start, so follow it to the new one.
+            if wasSelected { select(TimelineItem.eventID(item.sourceID, start: start)) }
         case .reminder:
             if TimelineLogic.isMoveIntoPast(item.date, isAllDay: item.isAllDay, toDay: day, now: Date(), calendar: cal) {
                 return
             }
-            guard await calendarService.requestReminderAccess() else { return }
-            do {
-                try calendarService.moveReminder(id: item.sourceID, byDays: days)
-                await loadReminders()
-                contentRevision += 1
-            } catch {
-                remindersIssue = error.localizedDescription
+            guard await hasReminderAccess() else { return }
+            await applyChange(to: .reminder) {
+                try self.calendarService.moveReminder(id: item.sourceID, byDays: days)
             }
         case .note:
             let newDate = cal.date(byAdding: .day, value: days, to: item.date)!
@@ -603,36 +821,13 @@ final class Store: ObservableObject {
         calendarService.defaultCalendarIdentifier()
     }
 
-    func createEvent(
-        title: String,
-        location: String?,
-        notes: String?,
-        start: Date,
-        end: Date,
-        isAllDay: Bool,
-        calendarIdentifier: String?
-    ) async throws {
-        guard await calendarService.requestAccess() else {
-            throw CalendarEditError.noCalendar
-        }
-        let created = try calendarService.createEvent(
-            title: title,
-            location: location,
-            notes: notes,
-            start: start,
-            end: end,
-            isAllDay: isAllDay,
-            calendarIdentifier: calendarIdentifier
-        )
+    /// Creates an event from the New Event sheet and selects it.
+    func createEvent(_ content: ConvertedContent, calendarIdentifier: String?) async throws {
+        guard await hasCalendarAccess() else { throw CalendarEditError.noCalendar }
+        let created = try calendarService.createEvent(from: content, calendarIdentifier: calendarIdentifier)
         await loadEvents()
         contentRevision += 1
-        selection = created.id
-        // If the new event falls outside the current window, still select it after reload
-        // by matching sourceID.
-        if item(withID: selection) == nil,
-           let match = events.first(where: { $0.sourceID == created.sourceID }) {
-            selection = match.id
-        }
+        select(created.id, sourceID: created.sourceID)
         showingNewEvent = false
     }
 
@@ -644,11 +839,7 @@ final class Store: ObservableObject {
         guard !id.isEmpty else { return }
         await loadNotes()
         contentRevision += 1
-        if let updated = notes.first(where: { $0.sourceID == id }) {
-            selection = updated.id
-        } else {
-            selection = "note:\(id)"
-        }
+        select(TimelineItem.noteID(id), sourceID: id)
         showingNewNote = false
     }
 
@@ -676,11 +867,7 @@ final class Store: ObservableObject {
             do {
                 try await deleteItem(item)
             } catch {
-                switch item.kind {
-                case .event: calendarIssue = error.localizedDescription
-                case .reminder: remindersIssue = error.localizedDescription
-                case .note: notesIssue = error.localizedDescription
-                }
+                report(error.localizedDescription, for: item.kind)
             }
         }
     }
@@ -688,39 +875,22 @@ final class Store: ObservableObject {
     func deleteItem(_ item: TimelineItem) async throws {
         switch item.kind {
         case .event:
-            guard await calendarService.requestAccess() else {
-                throw CalendarEditError.notFound
-            }
+            guard await hasCalendarAccess() else { throw CalendarEditError.notFound }
             try calendarService.deleteEvent(sourceID: item.sourceID, occurrenceStart: item.date)
-            if selection == item.id { selection = nil }
-            await loadEvents()
         case .reminder:
             try calendarService.deleteReminder(id: item.sourceID)
-            if selection == item.id { selection = nil }
-            await loadReminders()
         case .note:
             try await notesService.deleteNote(id: item.sourceID)
+            // Local state NotesCal kept for the note.
             completedNoteIDs.remove(item.sourceID)
             noteEventIDs.removeValue(forKey: item.sourceID)
+            noteSchedules.removeValue(forKey: item.sourceID)
             noteDateOverrides.removeValue(forKey: item.sourceID)
-            if selection == item.id { selection = nil }
-            await loadNotes()
         }
+        if selection == item.id { selection = nil }
+        await reload(item.kind)
         contentRevision += 1
         itemPendingDelete = nil
-    }
-
-    /// Checks a reminder off (or back on) in Reminders.
-    func toggleReminderCompleted(_ reminder: TimelineItem) {
-        Task {
-            do {
-                try calendarService.setReminderCompleted(id: reminder.sourceID, completed: !reminder.isCompleted)
-                await loadReminders()
-                contentRevision += 1
-            } catch {
-                remindersIssue = error.localizedDescription
-            }
-        }
     }
 
     /// Best effort: Reminders' URL scheme; falls back to just opening the app.

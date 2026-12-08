@@ -24,7 +24,7 @@ export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 On first launch macOS asks for permissions as needed:
 
 - **Calendars** — EventKit (timeline + create / move / delete events).
-- **Reminders** — EventKit (reminders with a due date in the timeline; check off / move / delete).
+- **Reminders** — EventKit (reminders with a due date in the timeline; move / delete).
 - **Automation → Notes** — AppleScript to list, open, create, and delete notes (edit existing notes in the Notes app).
 - **Notifications** — only when you start the focus timer.
 
@@ -80,10 +80,11 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 ## What it does
 
 - One timeline grouped by day. Events by start time, notes by last-modified time.
-- **Reminders** with a due date appear on their day. Check them off from the row, drag to another day to change the due date, delete, or open in Reminders. Sidebar has a toggle per reminder list.
+- **Reminders** with a due date appear on their day with a bell in their list's color (check them off in Reminders; done ones are dimmed). Drag to another day to change the due date, delete, or open in Reminders. Sidebar has a toggle per reminder list.
 - Filters: calendar, priority, reminder-list and notes-folder toggles, date ranges (including year), search.
 - **Priorities**: four local calendars (Do first, Schedule, Delegate, Avoid) are created at launch. Setting a note's priority (menu, or drag and drop between a note and a priority calendar in the sidebar) turns it into an all-day event in that calendar and marks the note done.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
+- **Convert** any event, reminder or note into one of the other two (**Convert** button in the detail view, or right-click a row). The original is removed (for a repeating event, just that occurrence), and so are copies NotesCal made of it, so nothing is left twice: a note made with *New note for this event* is folded into the new item (its text is kept), and the event a note became by setting its priority is removed. Title, text, date and time (all-day or not, end), location, link, alarms, repeat rules, priority and done state carry over where the target can hold them. A note made this way gets a When/Where/Calendar header, lands on the item's day, and remembers the time and options locally, so converting it back restores them. Note images don't carry over.
 - **Create / delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
 - **Create / delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).
 - **Focus timer**: 🍅 next to the date range starts a focus timer; duration, sound, and sound repeats are in **Settings…** (⌘,). Selecting a sound previews it.
@@ -146,7 +147,7 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 | App entry | `NotesCalApp.swift` |
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
 | Services | `CalendarService.swift`, `NotesService.swift` |
-| Models | `Models.swift`, `TimelineLogic.swift` (pure date/order/drag rules, unit-tested) |
+| Models | `Models.swift`, `TimelineLogic.swift` (pure date/order/drag rules, unit-tested), `Conversion.swift` (event/reminder/note conversion rules, unit-tested) |
 | Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `NewItemSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
 
 **Text size:** ⌘+ / ⌘- / ⌘0 (View menu). Applies to note bodies, event notes, and list titles.
@@ -154,3 +155,5 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 ## Tests
 
 Unit tests for the timeline logic live in `Tests/NotesCalTests` (Swift Testing) and run on GitHub Actions for every push and pull request to `main` (`.github/workflows/swift.yml`, on the `xcode-27` runner for the macOS 27 SDK). The local build (`build.sh`, the commit hooks) doesn't run them; run `swift test` yourself if you want to.
+
+UI tests for drag and drop live in `UITests/` and run in the same workflow after the unit tests. `UITests/run-ui-tests.sh` builds the app, launches it with `NOTESCAL_UI_TEST=1` (three fixture notes, no Calendar/Notes/Reminders access, settings in a throwaway `NotesCal.UITests` defaults domain), finds rows and day headers by accessibility identifier (`timeline.row.<yyyy-MM-dd>.<title>`, `timeline.day.<yyyy-MM-dd>`) and drags with real mouse events, then checks which day each note ended up under. To run them locally, give your terminal Accessibility permission (System Settings → Privacy & Security → Accessibility) and keep your hands off the mouse for ~20 seconds.

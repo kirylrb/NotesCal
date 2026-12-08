@@ -39,9 +39,12 @@ final class FocusTimer: ObservableObject {
     @Published private(set) var remaining: TimeInterval?
     @Published private(set) var isRunning = false
 
+    private static let durationRange = 1...180
+    private static let repeatRange = 1...10
+
     @Published var durationMinutes: Int {
         didSet {
-            let clamped = min(max(durationMinutes, 1), 180)
+            let clamped = durationMinutes.clamped(to: Self.durationRange)
             if clamped != durationMinutes {
                 durationMinutes = clamped
                 return
@@ -52,7 +55,7 @@ final class FocusTimer: ObservableObject {
 
     @Published var soundRepeatCount: Int {
         didSet {
-            let clamped = min(max(soundRepeatCount, 1), 10)
+            let clamped = soundRepeatCount.clamped(to: Self.repeatRange)
             if clamped != soundRepeatCount {
                 soundRepeatCount = clamped
                 return
@@ -106,11 +109,9 @@ final class FocusTimer: ObservableObject {
     }
 
     init() {
-        let savedDuration = UserDefaults.standard.object(forKey: Self.durationKey) as? Int
-        durationMinutes = savedDuration.map { min(max($0, 1), 180) } ?? 25
-
-        let savedRepeat = UserDefaults.standard.object(forKey: Self.repeatKey) as? Int
-        soundRepeatCount = savedRepeat.map { min(max($0, 1), 10) } ?? 1
+        let defaults = UserDefaults.standard
+        durationMinutes = defaults.value(forKey: Self.durationKey, default: 25).clamped(to: Self.durationRange)
+        soundRepeatCount = defaults.value(forKey: Self.repeatKey, default: 1).clamped(to: Self.repeatRange)
 
         let saved = UserDefaults.standard.string(forKey: Self.soundKey)
         if let saved, Self.allSoundOptions.contains(where: { $0.id == saved }) {
@@ -211,9 +212,7 @@ final class FocusTimer: ObservableObject {
             }
         }
 
-        return byTitle.values.sorted {
-            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-        }
+        return byTitle.values.sorted(byName: \.title)
     }
 
     private static func discoverClassicSystemSounds() -> [TimerSoundOption] {
@@ -250,9 +249,7 @@ final class FocusTimer: ObservableObject {
                 consider(name: url.deletingPathExtension().lastPathComponent, force: false)
             }
         }
-        return result.sorted {
-            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-        }
+        return result.sorted(byName: \.title)
     }
 
     // MARK: - Playback

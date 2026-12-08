@@ -56,28 +56,3 @@ final class NoteImageModel: ObservableObject {
         }
     }
 }
-
-// MARK: - Checklist circle
-
-/// Round checkbox in the style of Notes' checklists, without a border: a soft
-/// tinted disc when open; filled with the color and a white checkmark when done.
-struct ChecklistCircle: View {
-    let isOn: Bool
-    let color: Color
-    var size: CGFloat = 17
-
-    var body: some View {
-        ZStack {
-            if isOn {
-                Circle().fill(color)
-                Image(systemName: "checkmark")
-                    .font(.system(size: size * 0.5, weight: .bold))
-                    .foregroundStyle(.white)
-            } else {
-                Circle().fill(color.opacity(0.3))
-            }
-        }
-        .frame(width: size, height: size)
-        .contentShape(Circle())
-    }
-}
