@@ -12,6 +12,10 @@ import UniformTypeIdentifiers
 struct TimelineList: View {
     @EnvironmentObject var store: Store
 
+    /// Leading and trailing inset of the day headers and rows, so their text
+    /// lines up with the "Timeline" title in the toolbar above.
+    static let inset: CGFloat = 10
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -43,10 +47,18 @@ struct TimelineList: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Self.inset)
                 .padding(.bottom, 12)
             }
+            // Rows stop at the toolbar instead of scrolling on under it, since
+            // the toolbar has no background of its own here (below).
+            .clipped()
             .background(Color(nsColor: .textBackgroundColor))
+            // The system toolbar background began a few points left of this
+            // column, over the sidebar's edge, so the bar didn't line up with
+            // the list. Without it, the list's own background runs up behind
+            // the "Timeline" title in one straight column.
+            .toolbarBackground(.hidden, for: .windowToolbar)
             .focusable()
             .focusEffectDisabled()
             .onKeyPress(.downArrow) { moveSelection(by: 1, proxy) }
@@ -178,7 +190,7 @@ private extension View {
     func todayBand(_ isToday: Bool) -> some View {
         background {
             if isToday {
-                Color.accentColor.opacity(0.06).padding(.horizontal, -12)
+                Color.accentColor.opacity(0.06).padding(.horizontal, -TimelineList.inset)
             }
         }
     }
