@@ -81,6 +81,13 @@ enum ItemConversion {
         return isAllDay ? start : start.addingTimeInterval(3600)
     }
 
+    /// Start of a new event: the next full or half hour after `date`.
+    static func nextHalfHour(after date: Date, calendar: Calendar = .current) -> Date {
+        let hourStart = calendar.dateInterval(of: .hour, for: date)?.start ?? date
+        let half = hourStart.addingTimeInterval(1800)
+        return date < half ? half : hourStart.addingTimeInterval(3600)
+    }
+
     // MARK: Note text
 
     /// Lines written above the original text when an event or reminder becomes a note.

@@ -48,19 +48,6 @@ final class CalendarService {
             .sorted(byName: \.name)
     }
 
-    /// Writable calendars for the create-event picker.
-    func writableCalendars() -> [(title: String, identifier: String)] {
-        store.calendars(for: .event)
-            .filter(\.allowsContentModifications)
-            .map { (title: $0.title, identifier: $0.calendarIdentifier) }
-            .sorted(byName: \.title)
-    }
-
-    func defaultCalendarIdentifier() -> String? {
-        store.defaultCalendarForNewEvents?.calendarIdentifier
-            ?? writableCalendars().first?.identifier
-    }
-
     func events(from start: Date, to end: Date) -> [TimelineItem] {
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         return store.events(matching: predicate).map(Self.item(for:))

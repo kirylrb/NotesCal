@@ -23,12 +23,6 @@ struct ContentView: View {
         }
         .navigationTitle("Timeline")
         .searchable(text: $store.search, placement: .toolbar, prompt: "Search")
-        .sheet(isPresented: $store.showingNewEvent) {
-            NewEventSheet().environmentObject(store)
-        }
-        .sheet(isPresented: $store.showingNewNote) {
-            NewNoteSheet().environmentObject(store)
-        }
         .confirmationDialog(
             store.itemPendingDelete.map { "Delete “\($0.title)”?" } ?? "Delete?",
             isPresented: Binding(
@@ -67,12 +61,12 @@ private struct TimelineToolbar: ToolbarContent {
 
             Menu {
                 Button {
-                    store.showingNewEvent = true
+                    store.newEventInCalendar()
                 } label: {
                     Label("New Event", systemImage: "calendar.badge.plus")
                 }
                 Button {
-                    store.showingNewNote = true
+                    store.newNoteInNotes()
                 } label: {
                     Label("New Note", systemImage: "note.text.badge.plus")
                 }

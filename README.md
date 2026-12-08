@@ -85,8 +85,8 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 - **Priorities**: four local calendars (Do first, Schedule, Delegate, Avoid) are created at launch. Setting a note's priority (menu, or drag and drop between a note and a priority calendar in the sidebar) turns it into an all-day event in that calendar and marks the note done.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
 - **Convert** any event, reminder or note into one of the other two (**Convert** button in the detail view, or right-click a row). The original is removed (for a repeating event, just that occurrence), and so are copies NotesCal made of it, so nothing is left twice: a note made with *New note for this event* is folded into the new item (its text is kept), and the event a note became by setting its priority is removed. Title, text, date and time (all-day or not, end), location, link, alarms, repeat rules, priority and done state carry over where the target can hold them. A note made this way gets a When/Where/Calendar header, lands on the item's day, and remembers the time and options locally, so converting it back restores them. Note images don't carry over.
-- **Create / delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
-- **Create / delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).
+- **New Event** (toolbar **+**) makes an hour-long "New Event" from the next half hour in the default calendar and opens it in Calendar to fill in. **Delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
+- **New Note** (toolbar **+**) makes an empty note and shows it in Notes. **Delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).
 - **Focus timer**: 🍅 next to the date range starts a focus timer; duration, sound, and sound repeats are in **Settings…** (⌘,). Selecting a sound previews it.
 - Related notes/events by title overlap; “Open in Notes / Calendar”.
 
@@ -148,7 +148,7 @@ There is no free Apple service that notarizes ad-hoc binaries. That is why the R
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
 | Services | `CalendarService.swift`, `NotesService.swift` |
 | Models | `Models.swift`, `TimelineLogic.swift` (pure date/order/drag rules, unit-tested), `Conversion.swift` (event/reminder/note conversion rules, unit-tested) |
-| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `NewItemSheets.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
+| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
 
 **Text size:** ⌘+ / ⌘- / ⌘0 (View menu). Applies to note bodies, event notes, and list titles.
 

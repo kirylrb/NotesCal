@@ -120,6 +120,20 @@ final class NotesService {
         return d.stringValue ?? ""
     }
 
+    /// Makes an empty note in the default folder and shows it in Notes, as
+    /// Notes' own New Note does. Returns its id.
+    func createAndShowEmptyNote() async throws -> String {
+        let d = try await run("""
+        tell application "Notes"
+            set n to make new note with properties {body:"<div><br></div>"}
+            activate
+            show n
+            return id of n
+        end tell
+        """)
+        return d.stringValue ?? ""
+    }
+
     func deleteNote(id: String) async throws {
         _ = try await run("""
         tell application "Notes"

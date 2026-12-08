@@ -30,6 +30,13 @@ struct ConversionTests {
         #expect(ItemConversion.notePriority(forReminderPriority: 0) == .schedule)
     }
 
+    @Test func newEventsStartAtTheNextHalfHour() {
+        #expect(ItemConversion.nextHalfHour(after: date(2026, 12, 8, 14, 0), calendar: cal) == date(2026, 12, 8, 14, 30))
+        #expect(ItemConversion.nextHalfHour(after: date(2026, 12, 8, 14, 10), calendar: cal) == date(2026, 12, 8, 14, 30))
+        #expect(ItemConversion.nextHalfHour(after: date(2026, 12, 8, 14, 30), calendar: cal) == date(2026, 12, 8, 15, 0))
+        #expect(ItemConversion.nextHalfHour(after: date(2026, 12, 8, 23, 45), calendar: cal) == date(2026, 12, 9, 0, 0))
+    }
+
     @Test func dueComponentsKeepTimeOnlyWhenTimed() {
         let d = date(2026, 12, 8, 14, 30)
         let timed = ItemConversion.dueComponents(for: d, isAllDay: false, calendar: cal)

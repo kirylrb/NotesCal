@@ -107,8 +107,6 @@ final class Store: ObservableObject {
     /// Sidebar priority row currently under a dragged note.
     @Published var dropTargetPriority: NotePriority?
     private var dropTargetCounts: [Date: Int] = [:]
-    @Published var showingNewEvent = false
-    @Published var showingNewNote = false
     @Published var itemPendingDelete: TimelineItem?
     /// Bumped after an edit so detail views reload body/title without re-selecting.
     @Published var contentRevision: Int = 0
@@ -813,34 +811,35 @@ final class Store: ObservableObject {
 
     // MARK: - Create / delete
 
-    var writableCalendarOptions: [(title: String, identifier: String)] {
-        calendarService.writableCalendars()
+    /// New Event: an hour-long "New Event" from the next half hour in the
+    /// default calendar, opened in Calendar to fill in there (EventKit can't
+    /// open Calendar's own new-event editor).
+    func newEventInCalendar() {
+        Task {
+            var created: TimelineItem?
+            await applyChange(to: .event) {
+                guard await hasCalendarAccess() else { throw CalendarEditError.noCalendar }
+                let start = ItemConversion.nextHalfHour(after: Date())
+                let event = try calendarService.createEvent(from: ConvertedContent(
+                    title: "New Event", start: start, end: nil, isAllDay: false,
+                    containerName: "", sourceKind: .event
+                ))
+                openInCalendar(event)
+                created = event
+            }
+            if let created { select(created.id, sourceID: created.sourceID) }
+        }
     }
 
-    var defaultCalendarIdentifier: String? {
-        calendarService.defaultCalendarIdentifier()
-    }
-
-    /// Creates an event from the New Event sheet and selects it.
-    func createEvent(_ content: ConvertedContent, calendarIdentifier: String?) async throws {
-        guard await hasCalendarAccess() else { throw CalendarEditError.noCalendar }
-        let created = try calendarService.createEvent(from: content, calendarIdentifier: calendarIdentifier)
-        await loadEvents()
-        contentRevision += 1
-        select(created.id, sourceID: created.sourceID)
-        showingNewEvent = false
-    }
-
-    func createBlankNote(title: String, body: String) async throws {
-        let id = try await notesService.createNote(
-            title: title,
-            lines: body.isEmpty ? [] : body.components(separatedBy: "\n")
-        )
-        guard !id.isEmpty else { return }
-        await loadNotes()
-        contentRevision += 1
-        select(TimelineItem.noteID(id), sourceID: id)
-        showingNewNote = false
+    /// New Note: an empty note shown in Notes, like Notes' own New Note.
+    func newNoteInNotes() {
+        Task {
+            var id = ""
+            await applyChange(to: .note) {
+                id = try await notesService.createAndShowEmptyNote()
+            }
+            if !id.isEmpty { select(TimelineItem.noteID(id), sourceID: id) }
+        }
     }
 
     /// Notes marked done, checked-off reminders, and events that have ended.
