@@ -198,5 +198,13 @@ extension TimelineItem {
 extension Color {
     /// Notes folders in the sidebar: yellow softened a little toward white so
     /// checked boxes sit closer to the muted calendar colors.
-    static let notesFolder = Color.yellow.mix(with: .white, by: 0.3)
+    /// Blended in AppKit (`Color.mix` needs macOS 15) and resolved per
+    /// appearance so it still follows light and dark mode.
+    static let notesFolder = Color(nsColor: NSColor(name: nil) { appearance in
+        var blended = NSColor.systemYellow
+        appearance.performAsCurrentDrawingAppearance {
+            blended = NSColor.systemYellow.blended(withFraction: 0.3, of: .white) ?? .systemYellow
+        }
+        return blended
+    })
 }

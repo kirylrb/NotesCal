@@ -135,7 +135,7 @@ private struct DetailActions<Extras: View>: View {
             Button("Delete", role: .destructive) {
                 store.requestDelete(item)
             }
-            .buttonStyle(.glass)
+            .glassButtonStyle()
         }
     }
 
@@ -153,7 +153,7 @@ private struct DetailActions<Extras: View>: View {
             case .note: store.openInNotes(item)
             }
         }
-        .buttonStyle(.glassProminent)
+        .glassProminentButtonStyle()
         .help(help)
     }
 
@@ -210,7 +210,7 @@ struct EventDetail: View {
                 Button("New note for this event") {
                     Task { await store.createNote(for: item) }
                 }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
             }
         }
     }
@@ -297,7 +297,7 @@ struct NoteDetail: View {
                         systemImage: isCompleted ? "circle" : "checkmark.circle"
                     )
                 }
-                .buttonStyle(.glass)
+                .glassButtonStyle()
             }
         }
         .task(id: "\(item.id)-\(store.contentRevision)") {
@@ -339,7 +339,7 @@ private struct PriorityMenu: View {
                 }
             }
         }
-        .buttonStyle(.glass)
+        .glassButtonStyle()
     }
 }
 
@@ -413,7 +413,7 @@ struct ConvertMenu: View {
         } label: {
             Label("Convert", systemImage: "arrow.triangle.2.circlepath")
         }
-        .buttonStyle(.glass)
+        .glassButtonStyle()
         .help("Turn this into an event, reminder or note, keeping its text, time and options")
     }
 }

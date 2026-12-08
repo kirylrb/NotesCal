@@ -17,7 +17,7 @@ NotesCal is a small Mac app that puts your Apple Calendar events, Reminders and 
 
 ## Installation
 
-NotesCal isn't in the App Store, so you build it once on your Mac. It takes a few minutes and you only need the Terminal app. You need **macOS 27** on an Apple silicon Mac.
+NotesCal isn't in the App Store, so you build it once on your Mac. It takes a few minutes and you only need the Terminal app. You need **macOS 14 Sonoma (14.7.6) or later** on an Apple silicon Mac. On macOS 26 and later the buttons use Liquid Glass; on older versions they use the classic bordered style.
 
 1. **Install Apple's developer tools** (free). Open **Terminal** and run:
 

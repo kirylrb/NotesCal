@@ -11,7 +11,7 @@ on:
 
 jobs:
   build-and-test:
-    # The app targets macOS 27, so it needs the macOS 27 SDK. The standard
+    # The app runs on macOS 14+, but CI builds with the macOS 27 SDK. The standard
     # macos-latest image (macOS 26) doesn't have it; the xcode-27 image does.
     runs-on: xcode-27
 
