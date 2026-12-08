@@ -10,6 +10,7 @@ NotesCal is a small Mac app that puts your Apple Calendar events, Reminders and 
 - **Works with the apps you already use.** Nothing to import or sync. NotesCal reads Calendar, Reminders and Notes directly and changes them for you.
 - **Plan by dragging.** Drag anything to another day to move it.
 - **Simple priorities.** Sort notes and events into *Do first*, *Schedule*, *Delegate* and *Avoid*.
+- **Convert between them.** Turn an event, reminder or note into either of the other two, keeping its text, time and options.
 - **Private.** Everything stays on your Mac. Nothing is uploaded anywhere.
 - **Native and light.** A real Mac app that looks and feels like Calendar and Notes.
 
