@@ -231,8 +231,12 @@ struct EventDetail: View {
             }
             LinkAndNotes(item: item)
 
-            Divider()
-            RelatedList(title: "Related notes", items: store.relatedNotes(for: item))
+            // A rule only when there's something after it to set apart.
+            let related = store.relatedNotes(for: item)
+            if !related.isEmpty {
+                Divider()
+                RelatedList(title: "Related notes", items: related)
+            }
         }
     }
 }
@@ -318,8 +322,12 @@ struct NoteDetail: View {
                 ProgressView()
             }
 
-            Divider()
-            RelatedList(title: "Related events", items: store.relatedEvents(for: item))
+            // A rule only when there's something after it to set apart.
+            let related = store.relatedEvents(for: item)
+            if !related.isEmpty {
+                Divider()
+                RelatedList(title: "Related events", items: related)
+            }
         }
         .task(id: "\(item.id)-\(store.contentRevision)") {
             await loader.load(item, using: store)
