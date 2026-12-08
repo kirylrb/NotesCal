@@ -7,13 +7,15 @@ struct NotesCalApp: App {
     @StateObject private var textAppearance = TextAppearance()
 
     init() {
-        // One window, no tabs: drops the tab bar and the Show Tab Bar / Show
-        // All Tabs / Merge All Windows menu items.
+        // The single window can't have tabs either: drops the tab bar and the
+        // Show Tab Bar / Show All Tabs / Merge All Windows menu items.
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
     var body: some Scene {
-        WindowGroup {
+        // One main window (no File → New Window, no tabs); the Window menu
+        // brings it back after it's closed.
+        Window("NotesCal", id: "main") {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(focusTimer)
