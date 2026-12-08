@@ -94,7 +94,7 @@ Want to give NotesCal to a friend? See [Running it on another Mac](#running-it-o
 - **Focus timer 🍅:** click the tomato in the toolbar to start a focus session. Choose its length and sound in **Settings** (⌘,).
 - **Text size:** make all text bigger or smaller with ⌘+ and ⌘−, and back to normal with ⌘0.
 - **Related items:** an event shows notes with a similar title, and a note shows similar events.
-- **Note pictures** show right in the note's view.
+- **Notes keep their layout:** headings, bold and italic, lists, tables, monospaced text and links show as they do in Notes, with pictures in place.
 
 ---
 
@@ -173,7 +173,7 @@ tccutil reset AppleEvents com.example.NotesCal
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
 | Services | `CalendarService.swift`, `ReminderService.swift`, `NotesService.swift` |
 | Models and rules | `Models.swift`, `TimelineLogic.swift` (dates, order, drag and drop, Notes folders; unit-tested), `Conversion.swift` (event/reminder/note conversion; unit-tested) |
-| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
+| Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `NoteRichText.swift`, `ViewHelpers.swift` |
 | Test support | `UITestFixtures.swift` |
 
 ### Tests

@@ -129,14 +129,19 @@ struct DaySection: Identifiable {
     var id: Date { day }
 }
 
-/// One piece of note body content in document order (text or image).
+/// One piece of note body content in document order.
 enum NoteBlock: Identifiable, Hashable {
+    /// Plain text (a fallback when the note's HTML can't be read).
     case text(String)
+    /// A run of the note's own HTML between images, shown with its layout:
+    /// headings, bold and italic, lists, tables, monospaced text, links.
+    case html(String)
     case image(URL)
 
     var id: String {
         switch self {
         case .text(let s): return "t:\(s.hashValue)"
+        case .html(let s): return "h:\(s.hashValue)"
         case .image(let u): return "i:\(u.path)"
         }
     }

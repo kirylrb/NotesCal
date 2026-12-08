@@ -305,6 +305,7 @@ struct NoteDetail: View {
                     Group {
                         switch block {
                         case .text(let text): BodyText(text)
+                        case .html(let html): NoteRichText(html: html)
                         case .image(let url): NoteImageThumb(url: url)
                         }
                     }

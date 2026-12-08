@@ -160,15 +160,16 @@ final class NotesService {
 
         let html = (try? await htmlBody(ofNoteID: id)) ?? ""
         var blocks: [NoteBlock] = []
+        // Keeps the HTML (for its layout) when it has any text at all.
         func appendText(ofHTML part: String) {
-            let plain = Self.htmlToPlain(part)
-            if !plain.isEmpty { blocks.append(.text(plain)) }
+            if !Self.htmlToPlain(part).isEmpty { blocks.append(.html(part)) }
         }
         var usedHashes = Set<String>()
         var inlineIndex = 0
 
-        // Walk HTML in order: text segments and data:image payloads.
-        let pattern = #"data:image/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=]+)"#
+        // Walk HTML in order: text segments and whole <img> tags with
+        // data:image payloads (whole tags, so the HTML around them stays valid).
+        let pattern = #"<img\b[^>]*?data:image/(png|jpeg|jpg|gif|webp);base64,([A-Za-z0-9+/=\s]+)[^>]*>"#
         let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
         let ns = html as NSString
         let full = NSRange(location: 0, length: ns.length)
@@ -220,7 +221,7 @@ final class NotesService {
             blocks.append(.image(url))
         }
 
-        // Merge adjacent text blocks.
+        // Merge adjacent text and HTML blocks.
         return Self.mergeAdjacentText(blocks)
     }
 
@@ -364,6 +365,12 @@ final class NotesService {
                     out[out.count - 1] = .text(prev + "\n\n" + t)
                 } else {
                     out.append(.text(t))
+                }
+            case .html(let part):
+                if case .html(let prev)? = out.last {
+                    out[out.count - 1] = .html(prev + part)
+                } else {
+                    out.append(block)
                 }
             case .image:
                 out.append(block)
