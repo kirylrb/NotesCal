@@ -55,38 +55,6 @@ extension Comparable {
     }
 }
 
-extension View {
-    /// Liquid Glass button on macOS 26+, the closest classic style before it.
-    /// The compiler check lets older toolchains (the newest one on macOS 14 has
-    /// no Liquid Glass) still build the app.
-    @ViewBuilder
-    func glassButtonStyle() -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            buttonStyle(.glass)
-        } else {
-            buttonStyle(.bordered)
-        }
-        #else
-        buttonStyle(.bordered)
-        #endif
-    }
-
-    /// Prominent Liquid Glass button on macOS 26+, bordered-prominent before it.
-    @ViewBuilder
-    func glassProminentButtonStyle() -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            buttonStyle(.glassProminent)
-        } else {
-            buttonStyle(.borderedProminent)
-        }
-        #else
-        buttonStyle(.borderedProminent)
-        #endif
-    }
-}
-
 /// Hairline under a column's toolbar. The timeline hides the system toolbar
 /// background (and with it the system's separator, which also started a few
 /// points left of the column), so each column draws its own, exactly as wide

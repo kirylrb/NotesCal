@@ -137,18 +137,20 @@ private struct DetailActions<Extras: View>: View {
     }
 
     private var row: some View {
-        HStack {
+        // One style for every button and menu (Liquid Glass drew menus as
+        // gray pills and icon buttons taller than the rest), and the same gap
+        // between each.
+        HStack(spacing: 8) {
             openButton
             extras
             priorityMenu
             ConvertMenu(item: item)
-            Spacer(minLength: 0)
             Button(role: .destructive) {
                 store.requestDelete(item)
             } label: {
                 Label("Delete", systemImage: "trash")
             }
-            .glassButtonStyle()
+            .buttonStyle(.bordered)
             .help("Delete")
         }
         // Buttons keep their full size rather than truncating, so ViewThatFits
@@ -170,7 +172,7 @@ private struct DetailActions<Extras: View>: View {
             case .note: store.openInNotes(item)
             }
         }
-        .glassProminentButtonStyle()
+        .buttonStyle(.bordered)
         .help(help)
     }
 
@@ -224,7 +226,7 @@ struct EventDetail: View {
                 } label: {
                     Label("New note for this event", systemImage: "note.text.badge.plus")
                 }
-                .glassButtonStyle()
+                .buttonStyle(.bordered)
                 .help("New note for this event")
             }
             LinkAndNotes(item: item)
@@ -293,7 +295,7 @@ struct NoteDetail: View {
                         systemImage: isCompleted ? "circle" : "checkmark.circle"
                     )
                 }
-                .glassButtonStyle()
+                .buttonStyle(.bordered)
                 .help(isCompleted ? "Mark incomplete" : "Mark done")
             }
             Divider()
@@ -357,7 +359,8 @@ private struct PriorityMenu: View {
                 Text("Priority")
             }
         }
-        .glassButtonStyle()
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
     }
 }
 
@@ -443,7 +446,8 @@ struct ConvertMenu: View {
         } label: {
             Label("Convert", systemImage: "arrow.triangle.2.circlepath")
         }
-        .glassButtonStyle()
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
         .help("Turn this into an event, reminder or note, keeping its text, time and options")
     }
 }
