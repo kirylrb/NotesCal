@@ -482,7 +482,7 @@ final class Store: ObservableObject {
                 newID = try calendarService.createEvent(from: content).id
             case .reminder:
                 guard await hasReminderAccess() else { return }
-                newID = try calendarService.createReminder(from: content)
+                newID = TimelineItem.reminderID(try calendarService.createReminder(from: content))
             case .note:
                 newID = try await createNote(from: content)
             }
@@ -831,6 +831,24 @@ final class Store: ObservableObject {
         }
     }
 
+    /// New Reminder: "New Reminder" due today in the default list, opened in
+    /// Reminders to fill in there. It gets a due date so the timeline shows it.
+    func newReminderInReminders() {
+        Task {
+            var sourceID: String?
+            await applyChange(to: .reminder) {
+                guard await hasReminderAccess() else { throw CalendarEditError.noReminderList }
+                let id = try calendarService.createReminder(from: ConvertedContent(
+                    title: "New Reminder", start: Date(), end: nil, isAllDay: true,
+                    containerName: "", sourceKind: .reminder
+                ))
+                openInReminders(sourceID: id)
+                sourceID = id
+            }
+            if let sourceID { select(TimelineItem.reminderID(sourceID), sourceID: sourceID) }
+        }
+    }
+
     /// New Note: an empty note shown in Notes, like Notes' own New Note.
     func newNoteInNotes() {
         Task {
@@ -893,8 +911,8 @@ final class Store: ObservableObject {
     }
 
     /// Best effort: Reminders' URL scheme; falls back to just opening the app.
-    func openInReminders(_ reminder: TimelineItem) {
-        if let url = URL(string: "x-apple-reminderkit://REMCDReminder/\(reminder.sourceID)"),
+    func openInReminders(sourceID: String) {
+        if let url = URL(string: "x-apple-reminderkit://REMCDReminder/\(sourceID)"),
            NSWorkspace.shared.open(url) {
             return
         }

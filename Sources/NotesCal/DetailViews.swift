@@ -213,7 +213,7 @@ struct ReminderDetail: View {
             Divider()
             DetailActions(item: item) {
                 OpenInAppButton(title: "Open in Reminders", help: "Edit this reminder in Reminders") {
-                    store.openInReminders(item)
+                    store.openInReminders(sourceID: item.sourceID)
                 }
             }
         }

@@ -66,6 +66,11 @@ private struct TimelineToolbar: ToolbarContent {
                     Label("New Event", systemImage: "calendar.badge.plus")
                 }
                 Button {
+                    store.newReminderInReminders()
+                } label: {
+                    Label("New Reminder", systemImage: "checklist")
+                }
+                Button {
                     store.newNoteInNotes()
                 } label: {
                     Label("New Note", systemImage: "note.text.badge.plus")

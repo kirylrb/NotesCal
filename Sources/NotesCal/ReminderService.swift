@@ -99,7 +99,8 @@ extension CalendarService {
     }
 
     /// Creates a reminder from converted content in the writable list named
-    /// like its source (else the default list). Returns the reminder's TimelineItem id.
+    /// like its source (else the default list). Returns the reminder's identifier.
+    @discardableResult
     func createReminder(from c: ConvertedContent) throws -> String {
         guard let list = writableCalendar(
             for: .reminder, named: c.containerName, fallback: store.defaultCalendarForNewReminders()
@@ -119,6 +120,6 @@ extension CalendarService {
         reminder.recurrenceRules = c.recurrenceRules.isEmpty ? nil : c.recurrenceRules
         reminder.isCompleted = c.isCompleted
         try store.save(reminder, commit: true)
-        return TimelineItem.reminderID(reminder.calendarItemIdentifier)
+        return reminder.calendarItemIdentifier
     }
 }
