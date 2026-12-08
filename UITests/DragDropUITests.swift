@@ -36,6 +36,14 @@ struct UIElement {
         return CGRect(origin: pos, size: size)
     }
 
+    /// Every title and value text under this element (to describe a dialog).
+    func texts(depth: Int = 0) -> [String] {
+        guard depth < 20 else { return [] }
+        let own = [attribute(kAXTitleAttribute) as String?, attribute(kAXValueAttribute) as String?]
+            .compactMap { $0 }.filter { !$0.isEmpty }
+        return own + children.flatMap { $0.texts(depth: depth + 1) }
+    }
+
     /// Depth-first search; SwiftUI trees are shallow enough for this.
     func all(where match: (String) -> Bool, depth: Int = 0) -> [UIElement] {
         guard depth < 40 else { return [] }
@@ -66,6 +74,24 @@ final class App {
             || NSWorkspace.shared.frontmostApplication?.processIdentifier == process.processIdentifier
     }
 
+    /// On a fresh CI machine macOS can leave an "… would like to control this
+    /// computer using accessibility features" prompt open. It stays frontmost
+    /// and takes every click, so on CI (only) it's described and closed.
+    func dismissAccessibilityPrompt() {
+        guard ProcessInfo.processInfo.environment["CI"] == "true",
+              let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != process.processIdentifier,
+              front.bundleIdentifier?.localizedCaseInsensitiveContains("universalAccessAuthWarn") == true
+                || front.localizedName == "Accessibility" else { return }
+        let prompt = UIElement(ax: AXUIElementCreateApplication(front.processIdentifier))
+        print("closing \(front.bundleIdentifier ?? "?") (\(front.localizedName ?? "?")): "
+              + prompt.texts().joined(separator: " | "))
+        front.terminate()
+        Mouse.pause(0.5)
+        if !front.isTerminated { front.forceTerminate() }
+        Mouse.pause(0.5)
+    }
+
     var window: UIElement? {
         let ax: AXUIElement? = root.attribute(kAXMainWindowAttribute)
             ?? (root.attribute(kAXWindowsAttribute) as [AXUIElement]?)?.first
@@ -83,6 +109,7 @@ final class App {
         let deadline = Date().addingTimeInterval(10)
         repeat {
             if isFrontmost { return }
+            dismissAccessibilityPrompt()
             NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
             AXUIElementSetAttributeValue(root.ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             if let window {
