@@ -86,3 +86,26 @@ extension View {
         #endif
     }
 }
+
+/// Hairline under a column's toolbar. The timeline hides the system toolbar
+/// background (and with it the system's separator, which also started a few
+/// points left of the column), so each column draws its own, exactly as wide
+/// as the column.
+private struct ToolbarSeparator: View {
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(maxWidth: .infinity)
+            .frame(height: 1 / displayScale)
+            .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    /// A hairline along the top edge, just under the toolbar.
+    func toolbarSeparator() -> some View {
+        overlay(alignment: .top) { ToolbarSeparator() }
+    }
+}

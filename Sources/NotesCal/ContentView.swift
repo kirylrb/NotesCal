@@ -14,10 +14,13 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } content: {
             TimelineList()
+                .toolbarSeparator()
                 .navigationSplitViewColumnWidth(min: 320, ideal: 400)
                 .toolbar { TimelineToolbar() }
         } detail: {
             DetailView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbarSeparator()
                 .navigationSplitViewColumnWidth(min: 390, ideal: 420)
                 .toolbar { DetailToolbar() }
         }
