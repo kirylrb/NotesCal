@@ -3,7 +3,19 @@ import AppKit
 import EventKit
 import os
 
-private let dragLog = Logger(subsystem: "com.example.NotesCal", category: "drag")
+/// Drag-and-drop trace: the unified log (subsystem com.example.NotesCal,
+/// category drag) and, in UI-test mode, stderr, so the UI test output shows
+/// how far a drag got.
+enum DragTrace {
+    private static let logger = Logger(subsystem: "com.example.NotesCal", category: "drag")
+
+    static func note(_ message: String) {
+        logger.notice("\(message, privacy: .public)")
+        if Store.isUITest {
+            FileHandle.standardError.write(Data("[NotesCal] \(message)\n".utf8))
+        }
+    }
+}
 
 @MainActor
 final class Store: ObservableObject {
@@ -104,7 +116,7 @@ final class Store: ObservableObject {
     /// UI-test mode (NOTESCAL_UI_TEST=1, set by UITests/run-ui-tests.sh): fixed
     /// fixture notes, no Calendar/Notes/Reminders access, and settings kept in a
     /// throwaway defaults domain so the user's own settings are never touched.
-    static let isUITest = ProcessInfo.processInfo.environment["NOTESCAL_UI_TEST"] == "1"
+    nonisolated static let isUITest = ProcessInfo.processInfo.environment["NOTESCAL_UI_TEST"] == "1"
     static let defaults: UserDefaults = {
         guard isUITest else { return .standard }
         let suite = "NotesCal.UITests"
@@ -744,7 +756,7 @@ final class Store: ObservableObject {
     func move(_ item: TimelineItem, toDay day: Date) async {
         let cal = Calendar.current
         let days = TimelineLogic.dayOffset(from: item.date, to: day, calendar: cal)
-        dragLog.notice("move \(item.kind.rawValue, privacy: .public) from \(item.date.formatted(), privacy: .public) to day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public): \(days, privacy: .public) days")
+        DragTrace.note("move \(item.kind.rawValue) from \(item.date.formatted()) to day \(day.formatted(date: .abbreviated, time: .omitted)): \(days) days")
         guard days != 0 else { return }
 
         switch item.kind {

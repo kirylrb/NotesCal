@@ -52,5 +52,6 @@ struct NotesCalApp: App {
             NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
             try? await Task.sleep(for: .milliseconds(250))
         }
+        DragTrace.note("app active: \(NSApp.isActive)")
     }
 }

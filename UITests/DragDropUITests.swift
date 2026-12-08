@@ -151,6 +151,7 @@ enum Mouse {
     /// Press, move in small steps (AppKit needs several drag events before it
     /// starts a drag session), hover on the target, release.
     static func drag(from a: CGPoint, to b: CGPoint) {
+        print("  drag \(a) → \(b)")
         post(.mouseMoved, at: a); pause(0.2)
         post(.leftMouseDown, at: a); pause(0.3)
         let steps = 30

@@ -1,9 +1,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
-import os
 
-private let dropLog = Logger(subsystem: "com.example.NotesCal", category: "drag")
 
 // MARK: - Timeline (dated)
 
@@ -101,7 +99,7 @@ private struct TimelineRow: View {
         .id(item.id)
         .onDrag {
             store.draggedItemID = item.id
-            dropLog.notice("drag started: \(item.kind.rawValue, privacy: .public) \(item.title, privacy: .private)")
+            DragTrace.note("drag started: \(item.kind.rawValue)")
             return NSItemProvider(object: Store.dragPayload(for: item) as NSString)
         }
         .accessibilityElement(children: .combine)
@@ -172,6 +170,7 @@ private struct DayDropDelegate: DropDelegate {
     // Highlight changes are deferred: AppKit can call these while SwiftUI is
     // updating views, and publishing then is undefined behavior.
     func dropEntered(info: DropInfo) {
+        DragTrace.note("drag entered day \(day.formatted(date: .abbreviated, time: .omitted))")
         guard store.canDrop(onto: day) else { return }
         let store = store, day = day
         DispatchQueue.main.async { store.setDropTarget(day, targeted: true) }
@@ -194,7 +193,7 @@ private struct DayDropDelegate: DropDelegate {
         guard store.canDrop(onto: day),
               let provider = info.itemProviders(for: [.utf8PlainText]).first else { return false }
         let day = day, row = row, store = store
-        dropLog.notice("drop on day \(day.formatted(date: .abbreviated, time: .omitted), privacy: .public), \(row == nil ? "header" : "row", privacy: .public)")
+        DragTrace.note("drop on day \(day.formatted(date: .abbreviated, time: .omitted)), \(row == nil ? "header" : "row")")
         _ = provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let payload = object as? String else { return }
             Task { @MainActor in _ = store.handleDrop([payload], onto: day, row: row) }
