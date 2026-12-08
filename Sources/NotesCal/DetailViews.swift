@@ -302,14 +302,15 @@ struct NoteDetail: View {
 
             if loader.loaded {
                 ForEach(Array(loader.blocks.enumerated()), id: \.offset) { _, block in
-                    Group {
-                        switch block {
-                        case .text(let text): BodyText(text)
-                        case .html(let html): NoteRichText(html: html)
-                        case .image(let url): NoteImageThumb(url: url)
-                        }
+                    switch block {
+                    case .text(let text):
+                        BodyText(text).frame(maxWidth: .infinity, alignment: .leading)
+                    case .html(let html):
+                        NoteRichText(html: html).frame(maxWidth: .infinity, alignment: .leading)
+                    case .image(let url):
+                        // Centered, as Notes shows pictures narrower than the note.
+                        NoteImageThumb(url: url).frame(maxWidth: .infinity, alignment: .center)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if let failure = loader.failure {
                 Text(failure).foregroundStyle(.secondary)

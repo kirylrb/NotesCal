@@ -11,12 +11,12 @@ struct NoteImageThumb: View {
     var body: some View {
         Group {
             if let image = model.image {
-                // Like Notes: up to the note's width (never upscaled), rounded
-                // corners, no border.
+                // Like Notes: up to the note's width (never upscaled), centered
+                // when narrower, rounded corners, no border.
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: min(image.size.width, 560), maxHeight: 420, alignment: .leading)
+                    .frame(maxWidth: min(image.size.width, 560), maxHeight: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .onTapGesture {
                         NSWorkspace.shared.open(url)
