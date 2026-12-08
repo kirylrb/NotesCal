@@ -110,9 +110,13 @@ private struct TimelineRow: View {
         VStack(spacing: 0) {
             RowView(item: item)
                 .padding(.horizontal, 6)
+                // Selection spans the timeline's full width, square-edged,
+                // like the today band.
                 .background {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(isSelected ? Color.accentColor.opacity(0.18) : .clear)
+                    if isSelected {
+                        Color.accentColor.opacity(0.18)
+                            .padding(.horizontal, -TimelineList.inset)
+                    }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { store.selection = item.id }
