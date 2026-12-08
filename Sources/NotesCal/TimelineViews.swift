@@ -57,16 +57,16 @@ struct TimelineList: View {
 
     /// Arrow keys move the selection through the visible rows, like a List.
     private func moveSelection(by step: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
-        let ids = store.sections.flatMap { $0.items.map(\.id) }
-        guard !ids.isEmpty else { return .ignored }
+        let items = store.sections.flatMap(\.items)
+        guard !items.isEmpty else { return .ignored }
         let next: Int
-        if let current = store.selection, let i = ids.firstIndex(of: current) {
-            next = min(max(i + step, 0), ids.count - 1)
+        if let current = store.selection, let i = items.firstIndex(where: { $0.id == current }) {
+            next = (i + step).clamped(to: 0...(items.count - 1))
         } else {
-            next = step > 0 ? 0 : ids.count - 1
+            next = step > 0 ? 0 : items.count - 1
         }
-        store.selection = ids[next]
-        proxy.scrollTo(ids[next])
+        store.selection = items[next].id
+        proxy.scrollTo(TimelineRow.viewID(items[next]))
         return .handled
     }
 
@@ -84,6 +84,13 @@ private struct TimelineRow: View {
     let item: TimelineItem
     let isSelected: Bool
 
+    /// View identity: the item and the day it's shown under. A row moved to
+    /// another day is then a new view, so its accessibility identifier (which
+    /// names the day) is rebuilt instead of keeping the old day.
+    static func viewID(_ item: TimelineItem) -> String {
+        item.id + "@" + TimelineLogic.dayKey(item.date, calendar: .current)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             RowView(item: item)
@@ -96,7 +103,7 @@ private struct TimelineRow: View {
                 .onTapGesture { store.selection = item.id }
             Divider().padding(.leading, 34)
         }
-        .id(item.id)
+        .id(Self.viewID(item))
         .onDrag {
             store.draggedItemID = item.id
             DragTrace.note("drag started: \(item.kind.rawValue)")
