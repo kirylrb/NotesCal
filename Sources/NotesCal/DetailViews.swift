@@ -50,26 +50,15 @@ struct RelatedList: View {
 
 // MARK: - Shared detail pieces
 
-/// Page that every detail view uses: its action buttons in a bar at the top,
-/// which stays put, over the scrolling content.
-private struct DetailPage<Actions: View, Content: View>: View {
-    @ViewBuilder let actions: Actions
+/// Scrolling page that every detail view uses.
+private struct DetailPage<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            actions
-                // Leading, and never wider than the column: the bar mustn't
-                // push the column wider than the window leaves it.
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 10)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) { content }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) { content }
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -144,6 +133,8 @@ private struct DetailActions<Extras: View>: View {
             row
             row.labelStyle(.iconOnly).menuIndicator(.hidden)
         }
+        // Never wider than the column, so the buttons can't push it wider.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     private var row: some View {
@@ -217,16 +208,6 @@ struct EventDetail: View {
 
     var body: some View {
         DetailPage {
-            DetailActions(item: item) {
-                Button {
-                    Task { await store.createNote(for: item) }
-                } label: {
-                    Label("New note for this event", systemImage: "note.text.badge.plus")
-                }
-                .glassButtonStyle()
-                .help("New note for this event")
-            }
-        } content: {
             ContainerHeader(item: item)
             Text(item.title).scaledFont(.largeTitle, weight: .bold)
             Label(whenText, systemImage: "clock")
@@ -237,6 +218,15 @@ struct EventDetail: View {
             if item.hasEnded { DoneLabel() }
             if let loc = item.location, !loc.isEmpty {
                 Label(loc, systemImage: "mappin.and.ellipse")
+            }
+            DetailActions(item: item) {
+                Button {
+                    Task { await store.createNote(for: item) }
+                } label: {
+                    Label("New note for this event", systemImage: "note.text.badge.plus")
+                }
+                .glassButtonStyle()
+                .help("New note for this event")
             }
             LinkAndNotes(item: item)
 
@@ -256,13 +246,12 @@ struct ReminderDetail: View {
 
     var body: some View {
         DetailPage {
-            DetailActions(item: item)
-        } content: {
             ContainerHeader(item: item)
             Text(item.title).scaledFont(.largeTitle, weight: .bold)
                 .strikethrough(item.isCompleted)
             Label("Due " + dueText, systemImage: "bell")
             if item.isCompleted { DoneLabel() }
+            DetailActions(item: item)
             LinkAndNotes(item: item)
         }
     }
@@ -278,19 +267,6 @@ struct NoteDetail: View {
 
     var body: some View {
         DetailPage {
-            DetailActions(item: item) {
-                Button {
-                    store.toggleNoteCompleted(item)
-                } label: {
-                    Label(
-                        isCompleted ? "Mark incomplete" : "Mark done",
-                        systemImage: isCompleted ? "circle" : "checkmark.circle"
-                    )
-                }
-                .glassButtonStyle()
-                .help(isCompleted ? "Mark incomplete" : "Mark done")
-            }
-        } content: {
             Label(item.container, systemImage: "folder").foregroundStyle(.secondary)
             Text(item.title).scaledFont(.largeTitle, weight: .bold)
             if let real = item.originalDate {
@@ -308,6 +284,18 @@ struct NoteDetail: View {
                     "Edited " + item.date.formatted(date: .abbreviated, time: .shortened),
                     systemImage: "pencil"
                 )
+            }
+            DetailActions(item: item) {
+                Button {
+                    store.toggleNoteCompleted(item)
+                } label: {
+                    Label(
+                        isCompleted ? "Mark incomplete" : "Mark done",
+                        systemImage: isCompleted ? "circle" : "checkmark.circle"
+                    )
+                }
+                .glassButtonStyle()
+                .help(isCompleted ? "Mark incomplete" : "Mark done")
             }
             Divider()
 
