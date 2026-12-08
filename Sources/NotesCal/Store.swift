@@ -71,8 +71,11 @@ final class Store: ObservableObject {
             Task { await loadEvents() }
         }
     }
-    /// Keys like "cal:Work" / "rem:Groceries" / "folder:Notes" that the user switched off.
-    @Published var hidden: Set<String> = []
+    /// Keys like "cal:Work" / "rem:Groceries" / "folder:Notes" that the user
+    /// switched off, kept between launches.
+    @Published var hidden = Set(Store.defaults.value(forKey: Keys.hidden, default: [String]())) {
+        didSet { Store.defaults.set(hidden.sorted(), forKey: Keys.hidden) }
+    }
     @Published var calendarIssue: String?
     @Published var notesIssue: String?
     @Published var remindersIssue: String?
@@ -131,6 +134,7 @@ final class Store: ObservableObject {
     private enum Keys {
         static let range = "NotesCal.range"
         static let completed = "NotesCal.completedNoteIDs"
+        static let hidden = "NotesCal.hiddenSources"
         static let hideCompleted = "NotesCal.hideCompleted"
         static let hideNotesInTimeline = "NotesCal.hideNotesInTimeline"
         static let priorities = "NotesCal.notePriorities"
