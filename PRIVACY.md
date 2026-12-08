@@ -11,6 +11,7 @@ NotesCal (“the app”) is a macOS productivity app that shows Apple Calendar e
 | Calendar events | Show, create, edit, and delete events in the timeline | System Calendar (EventKit) | No |
 | Notes | Show, create, and delete notes next to events; open Notes to edit | System Notes (via Notes.app) | No |
 | App preferences | “Completed” note marks and “hide completed” toggle | App sandbox container (`UserDefaults`) | No |
+| Notes list cache | Note titles, folders and dates from the last read, shown at launch while Notes is read again (no note text) | App sandbox container (`UserDefaults`) | No |
 | Notifications | Alert when a 25-minute focus timer ends | System notification center (local only) | No |
 
 The app does **not** create an account, does **not** include analytics or advertising SDKs, and does **not** upload calendar or note content to any server operated by the developer.

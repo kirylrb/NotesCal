@@ -30,75 +30,64 @@ final class NotesService {
     /// Fast bulk fetch of note metadata (no bodies). Bodies are loaded lazily.
     /// Smart folders list notes that also live in a real folder, so each note is
     /// kept once (from its real folder) and smart folders come back as membership.
+    ///
+    /// Each property is read for all notes in one Apple event; reading them
+    /// folder by folder took several seconds with a few hundred notes.
     func fetchNotes() async throws -> NotesSnapshot {
         let d = try await run("""
         tell application "Notes"
-            set allIds to {}
-            set allNames to {}
-            set allMods to {}
-            set allFolders to {}
-            set allFolderIds to {}
-            set allContainerIds to {}
-            repeat with f in folders
-                set fName to name of f
-                if fName is not "Recently Deleted" then
-                    set fId to id of f
-                    set nIds to id of every note of f
-                    set c to count of nIds
-                    if c > 0 then
-                        set allIds to allIds & nIds
-                        set allNames to allNames & (name of every note of f)
-                        set allMods to allMods & (modification date of every note of f)
-                        -- A note's container is its real folder, so in a smart folder
-                        -- it differs. Only "container of note id …" resolves (the bulk
-                        -- and folder-element forms fail), so check the folder's first note.
-                        set cId to fId
-                        try
-                            -- Two steps: "id of (container of …)" in one go also fails.
-                            set realFolder to container of note id (item 1 of nIds)
-                            set realId to id of realFolder
-                            if realId is not fId then set cId to realId
-                        end try
-                        repeat c times
-                            set end of allFolders to fName
-                            set end of allFolderIds to fId
-                            set end of allContainerIds to cId
-                        end repeat
-                    end if
-                end if
-            end repeat
-            return {allIds, allNames, allMods, allFolders, allFolderIds, allContainerIds}
+            return {id of every folder, name of every folder, id of every note of every folder, ¬
+                id of every note, name of every note, modification date of every note}
         end tell
         """)
+        guard d.numberOfItems >= 6 else { return .empty }
+        let folderIDs = strings(d.atIndex(1))
+        let folderNames = strings(d.atIndex(2))
+        let members = d.atIndex(3)
+        let noteIDs = strings(d.atIndex(4))
+        // `every note` lists a note once more for each smart folder it's in.
+        let titles = Dictionary(zip(noteIDs, strings(d.atIndex(5)))) { first, _ in first }
+        let modified = Dictionary(zip(noteIDs, dates(d.atIndex(6)))) { first, _ in first }
 
-        guard d.numberOfItems >= 6 else { return NotesSnapshot(notes: [], smartFolders: [:]) }
-        let ids = strings(d.atIndex(1))
-        let names = strings(d.atIndex(2))
-        let mods = dates(d.atIndex(3))
-        let folders = strings(d.atIndex(4))
-        let folderIDs = strings(d.atIndex(5))
-        let containerIDs = strings(d.atIndex(6))
-        let count = min(ids.count, names.count, mods.count, folders.count, folderIDs.count, containerIDs.count)
+        let folders = folderIDs.indices.compactMap { i -> NotesListing.Folder? in
+            guard i < folderNames.count, folderNames[i] != "Recently Deleted" else { return nil }
+            return NotesListing.Folder(id: folderIDs[i], name: folderNames[i], noteIDs: strings(members?.atIndex(i + 1)))
+        }
+        let listing = NotesListing(folders: folders, titles: titles, modified: modified)
+        let containers = try await realFolders(of: TimelineLogic.foldersToCheck(folders))
+        let split = TimelineLogic.splitSmartFolders(TimelineLogic.noteRows(listing, containers: containers))
+        return NotesSnapshot(rows: split.notes, smartFolders: split.smartFolders)
+    }
 
-        let rows = (0..<count).map { i in
-            NoteRow(
-                id: ids[i], title: names[i], modified: mods[i],
-                folder: folders[i], folderID: folderIDs[i], containerID: containerIDs[i]
-            )
+    /// Folder id → the real folder its notes live in, for the given folders
+    /// that are smart. A note's container is its real folder; only "container
+    /// of note id …" resolves (the bulk and folder-element forms fail), so one
+    /// note per folder is checked.
+    private func realFolders(of folders: [NotesListing.Folder]) async throws -> [String: String] {
+        let probes = folders.compactMap { f in f.noteIDs.first.map { (folder: f.id, note: $0) } }
+        guard !probes.isEmpty else { return [:] }
+        let list = probes.map { "\"\(esc($0.note))\"" }.joined(separator: ", ")
+        let d = try await run("""
+        tell application "Notes"
+            set out to {}
+            repeat with nId in {\(list)}
+                try
+                    -- Two steps: "id of (container of …)" in one go also fails.
+                    set realFolder to container of note id (contents of nId)
+                    set end of out to id of realFolder
+                on error
+                    set end of out to ""
+                end try
+            end repeat
+            return out
+        end tell
+        """)
+        let ids = strings(d)
+        var containers: [String: String] = [:]
+        for (probe, id) in zip(probes, ids) where !id.isEmpty && id != probe.folder {
+            containers[probe.folder] = id
         }
-        let split = TimelineLogic.splitSmartFolders(rows)
-        let notes = split.notes.map { row in
-            TimelineItem(
-                id: TimelineItem.noteID(row.id),
-                kind: .note,
-                sourceID: row.id,
-                title: row.title.isEmpty ? "Untitled note" : row.title,
-                date: row.modified,
-                container: row.folder,
-                color: .yellow
-            )
-        }
-        return NotesSnapshot(notes: notes, smartFolders: split.smartFolders)
+        return containers
     }
 
     func plaintext(ofNoteID id: String) async throws -> String {

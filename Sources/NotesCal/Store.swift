@@ -138,6 +138,7 @@ final class Store: ObservableObject {
         static let noteEvents = "NotesCal.noteEventIDs"
         static let eventNotes = "NotesCal.eventNoteIDs"
         static let noteSchedules = "NotesCal.noteSchedules"
+        static let notesCache = "NotesCal.notesCache"
     }
 
     /// Note sourceID → identifier of the event it was turned into, so changing
@@ -286,16 +287,26 @@ final class Store: ObservableObject {
         reminders = await calendarService.reminders(from: w.start, to: w.end)
     }
 
+    /// Reads the notes list from Notes. At launch the list saved last time is
+    /// shown first, so notes appear before Notes answers.
     func loadNotes() async {
         guard !Self.isUITest else { return }
+        if notes.isEmpty, let cached = Store.defaults.decoded(NotesSnapshot.self, forKey: Keys.notesCache) {
+            show(cached)
+        }
         do {
             let snapshot = try await notesService.fetchNotes()
-            notes = snapshot.notes.map(applyingDateOverride)
-            smartFolders = snapshot.smartFolders
+            show(snapshot)
+            Store.defaults.setEncoded(snapshot, forKey: Keys.notesCache)
             notesIssue = nil
         } catch {
             notesIssue = error.localizedDescription
         }
+    }
+
+    private func show(_ snapshot: NotesSnapshot) {
+        notes = snapshot.notes.map(applyingDateOverride)
+        smartFolders = snapshot.smartFolders
     }
 
     // MARK: - Unified timeline

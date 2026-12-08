@@ -77,7 +77,7 @@ struct SourceInfo: Identifiable, Hashable {
 
 /// One note as listed in one Notes folder (a note in a smart folder shows up
 /// again under its real folder, its `container`).
-struct NoteRow: Hashable {
+struct NoteRow: Hashable, Codable {
     let id: String
     let title: String
     let modified: Date
@@ -87,9 +87,40 @@ struct NoteRow: Hashable {
 }
 
 /// Notes (each once, in its real folder) plus smart folder name → note ids.
-struct NotesSnapshot {
-    var notes: [TimelineItem]
+/// Codable so the last one can be shown at launch while Notes is read again.
+struct NotesSnapshot: Codable {
+    var rows: [NoteRow]
     var smartFolders: [String: Set<String>]
+
+    static let empty = NotesSnapshot(rows: [], smartFolders: [:])
+
+    var notes: [TimelineItem] {
+        rows.map { row in
+            TimelineItem(
+                id: TimelineItem.noteID(row.id),
+                kind: .note,
+                sourceID: row.id,
+                title: row.title.isEmpty ? "Untitled note" : row.title,
+                date: row.modified,
+                container: row.folder,
+                color: .yellow
+            )
+        }
+    }
+}
+
+/// One bulk read of Notes: its folders with their note ids, and each note's
+/// title and modification date.
+struct NotesListing {
+    struct Folder: Hashable {
+        let id: String
+        let name: String
+        let noteIDs: [String]
+    }
+
+    var folders: [Folder]
+    var titles: [String: String]
+    var modified: [String: Date]
 }
 
 struct DaySection: Identifiable {

@@ -100,6 +100,32 @@ enum TimelineLogic {
 
     // MARK: - Notes folders
 
+    /// Folders that may be smart: every note in them is also in another
+    /// folder. Any other folder is real, since a smart folder only shows notes
+    /// that live in real folders. Only these need Notes' slow container lookup.
+    static func foldersToCheck(_ folders: [NotesListing.Folder]) -> [NotesListing.Folder] {
+        var counts: [String: Int] = [:]
+        for folder in folders {
+            for id in Set(folder.noteIDs) { counts[id, default: 0] += 1 }
+        }
+        return folders.filter { f in
+            !f.noteIDs.isEmpty && f.noteIDs.allSatisfy { counts[$0, default: 0] > 1 }
+        }
+    }
+
+    /// One row per note per folder. `containers` maps a folder id to the id of
+    /// the real folder its notes live in, for folders that turned out smart.
+    static func noteRows(_ listing: NotesListing, containers: [String: String]) -> [NoteRow] {
+        listing.folders.flatMap { folder in
+            folder.noteIDs.map { id in
+                NoteRow(
+                    id: id, title: listing.titles[id] ?? "", modified: listing.modified[id] ?? .distantPast,
+                    folder: folder.name, folderID: folder.id, containerID: containers[folder.id] ?? folder.id
+                )
+            }
+        }
+    }
+
     /// Splits Notes' folder listing into real notes and smart folders. A folder
     /// is smart when any of its notes has another folder as its container; its
     /// notes are dropped (they're listed under their real folder too) and kept

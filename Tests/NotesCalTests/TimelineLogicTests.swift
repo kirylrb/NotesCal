@@ -268,6 +268,35 @@ struct SmartFolderTests {
         #expect(split.smartFolders["Smart"] == ["a"])
     }
 
+    private func folder(_ name: String, _ ids: [String]) -> NotesListing.Folder {
+        NotesListing.Folder(id: "f:" + name, name: name, noteIDs: ids)
+    }
+
+    @Test func onlyFoldersWhoseNotesAreAllElsewhereAreChecked() {
+        let folders = [
+            folder("Notes", ["a", "b"]), folder("Work", ["c", "d"]),
+            folder("Smart", ["a", "c"]), folder("Empty", []),
+        ]
+        #expect(TimelineLogic.foldersToCheck(folders).map(\.name) == ["Smart"])
+        // A real folder whose notes all match a smart folder can't be told
+        // apart without asking Notes, so both are checked.
+        let ambiguous = [folder("Daily", ["a"]), folder("Tagged", ["a"])]
+        #expect(TimelineLogic.foldersToCheck(ambiguous).map(\.name) == ["Daily", "Tagged"])
+    }
+
+    @Test func noteRowsUseTheRealFolderOfSmartFolders() {
+        let listing = NotesListing(
+            folders: [folder("Notes", ["a"]), folder("Smart", ["a"])],
+            titles: ["a": "Alpha"], modified: ["a": Date(timeIntervalSince1970: 5)]
+        )
+        let rows = TimelineLogic.noteRows(listing, containers: ["f:Smart": "f:Notes"])
+        #expect(rows.map(\.containerID) == ["f:Notes", "f:Notes"])
+        #expect(rows.allSatisfy { $0.title == "Alpha" && $0.modified == Date(timeIntervalSince1970: 5) })
+        let split = TimelineLogic.splitSmartFolders(rows)
+        #expect(split.notes.map(\.folder) == ["Notes"])
+        #expect(split.smartFolders == ["Smart": ["a"]])
+    }
+
     @Test func realFoldersAreNotSmart() {
         let split = TimelineLogic.splitSmartFolders([row("a", in: "Notes"), row("b", in: "Notes")])
         #expect(split.smartFolders.isEmpty)

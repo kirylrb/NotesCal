@@ -93,7 +93,7 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 
 ## Privacy (on-device)
 
-Calendar and note content are accessed only on your Mac. The app does not upload that data. Preferences (completed notes, hide-completed) use `UserDefaults` in the app container. See [PRIVACY.md](PRIVACY.md) for a hostable privacy policy template.
+Calendar and note content are accessed only on your Mac. The app does not upload that data. Preferences (completed notes, hide-completed) and a cache of the notes list (titles, folders and dates, no note text, so notes show at launch before Notes answers) use `UserDefaults` in the app container. See [PRIVACY.md](PRIVACY.md) for a hostable privacy policy template.
 
 ## Distribution
 
