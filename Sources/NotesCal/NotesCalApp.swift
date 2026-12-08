@@ -6,12 +6,19 @@ struct NotesCalApp: App {
     @StateObject private var focusTimer = FocusTimer()
     @StateObject private var textAppearance = TextAppearance()
 
+    init() {
+        // One window, no tabs: drops the tab bar and the Show Tab Bar / Show
+        // All Tabs / Merge All Windows menu items.
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(focusTimer)
                 .environmentObject(textAppearance)
+                .textScale(textAppearance)
                 .frame(minWidth: 980, minHeight: 600)
                 .task { await store.refresh() }
                 .task {
@@ -37,6 +44,7 @@ struct NotesCalApp: App {
             FocusTimerSettingsView()
                 .environmentObject(focusTimer)
                 .environmentObject(store)
+                .textScale(textAppearance)
         }
     }
 
