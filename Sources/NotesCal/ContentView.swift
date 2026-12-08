@@ -20,6 +20,7 @@ struct ContentView: View {
         } detail: {
             DetailView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbarBand()
                 .toolbarSeparator()
                 .navigationSplitViewColumnWidth(min: 390, ideal: 420)
                 .toolbar { DetailToolbar() }

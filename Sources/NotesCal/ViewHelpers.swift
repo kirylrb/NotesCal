@@ -108,4 +108,19 @@ extension View {
     func toolbarSeparator() -> some View {
         overlay(alignment: .top) { ToolbarSeparator() }
     }
+
+    /// Paints the toolbar area above this column in the timeline's background
+    /// color, so the whole top bar reads as one band across both columns, and
+    /// keeps the column's content from scrolling up under the toolbar (which
+    /// has no background of its own; see TimelineList).
+    func toolbarBand() -> some View {
+        clipped()
+            .background(alignment: .top) {
+                GeometryReader { geo in
+                    Color(nsColor: .textBackgroundColor)
+                        .frame(height: geo.safeAreaInsets.top)
+                        .offset(y: -geo.safeAreaInsets.top)
+                }
+            }
+    }
 }
