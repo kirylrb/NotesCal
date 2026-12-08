@@ -7,67 +7,22 @@ struct ContentView: View {
     @EnvironmentObject var textAppearance: TextAppearance
 
     var body: some View {
+        // Toolbar items sit in the column they belong to, so a narrow window
+        // doesn't pile them all into the trailing end over the "Timeline" title.
         NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } content: {
             TimelineList()
                 .navigationSplitViewColumnWidth(min: 320, ideal: 400)
+                .toolbar { TimelineToolbar() }
         } detail: {
             DetailView()
+                .navigationSplitViewColumnWidth(min: 390, ideal: 420)
+                .toolbar { DetailToolbar() }
         }
         .navigationTitle("Timeline")
-        .searchable(text: $store.search, prompt: "Search events, reminders and notes")
-        .toolbar {
-            ToolbarItemGroup {
-                Picker("Range", selection: $store.range) {
-                    ForEach(Store.Range.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.menu)
-
-                Button {
-                    focusTimer.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("🍅")
-                            .font(.body)
-                        if focusTimer.isRunning {
-                            Text(focusTimer.label)
-                                .font(.body.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .help(focusTimer.isRunning
-                      ? "Cancel focus timer (\(focusTimer.label) left)"
-                      : "Start focus timer")
-                .accessibilityLabel(focusTimer.isRunning
-                                    ? "Cancel focus timer, \(focusTimer.label) remaining"
-                                    : "Start focus timer")
-
-                Menu {
-                    Button {
-                        store.showingNewEvent = true
-                    } label: {
-                        Label("New Event", systemImage: "calendar.badge.plus")
-                    }
-                    Button {
-                        store.showingNewNote = true
-                    } label: {
-                        Label("New Note", systemImage: "note.text.badge.plus")
-                    }
-                } label: {
-                    Label("New", systemImage: "plus")
-                }
-
-                Button {
-                    Task { await store.refresh() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .disabled(store.isLoading)
-            }
-        }
+        .searchable(text: $store.search, placement: .toolbar, prompt: "Search")
         .sheet(isPresented: $store.showingNewEvent) {
             NewEventSheet().environmentObject(store)
         }
@@ -94,6 +49,73 @@ struct ContentView: View {
             if let item = store.itemPendingDelete {
                 Text(item.kind.deleteMessage)
             }
+        }
+    }
+}
+
+/// Timeline column: the date range and New.
+private struct TimelineToolbar: ToolbarContent {
+    @EnvironmentObject var store: Store
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup {
+            Picker("Range", selection: $store.range) {
+                ForEach(Store.Range.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .help("Date range")
+
+            Menu {
+                Button {
+                    store.showingNewEvent = true
+                } label: {
+                    Label("New Event", systemImage: "calendar.badge.plus")
+                }
+                Button {
+                    store.showingNewNote = true
+                } label: {
+                    Label("New Note", systemImage: "note.text.badge.plus")
+                }
+            } label: {
+                Label("New", systemImage: "plus")
+            }
+        }
+    }
+}
+
+/// Detail column: focus timer and Refresh (search follows them).
+private struct DetailToolbar: ToolbarContent {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var focusTimer: FocusTimer
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup {
+            Button {
+                focusTimer.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("🍅")
+                        .font(.body)
+                    if focusTimer.isRunning {
+                        Text(focusTimer.label)
+                            .font(.body.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .help(focusTimer.isRunning
+                  ? "Cancel focus timer (\(focusTimer.label) left)"
+                  : "Start focus timer")
+            .accessibilityLabel(focusTimer.isRunning
+                                ? "Cancel focus timer, \(focusTimer.label) remaining"
+                                : "Start focus timer")
+
+            Button {
+                Task { await store.refresh() }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .disabled(store.isLoading)
         }
     }
 }
