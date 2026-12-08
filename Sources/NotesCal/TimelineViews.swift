@@ -300,7 +300,8 @@ struct RowView: View {
     private var timeSymbol: String {
         switch item.kind {
         case .event: return "clock"
-        case .reminder: return "bell"
+        // Not "bell": the reminder's own mark at the row's start is a bell already.
+        case .reminder: return "clock"
         case .note: return item.originalDate == nil ? "pencil" : "arrow.right"
         }
     }
