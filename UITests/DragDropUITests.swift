@@ -36,14 +36,6 @@ struct UIElement {
         return CGRect(origin: pos, size: size)
     }
 
-    /// Every title and value text under this element (to describe a dialog).
-    func texts(depth: Int = 0) -> [String] {
-        guard depth < 20 else { return [] }
-        let own = [attribute(kAXTitleAttribute) as String?, attribute(kAXValueAttribute) as String?]
-            .compactMap { $0 }.filter { !$0.isEmpty }
-        return own + children.flatMap { $0.texts(depth: depth + 1) }
-    }
-
     /// Depth-first search; SwiftUI trees are shallow enough for this.
     func all(where match: (String) -> Bool, depth: Int = 0) -> [UIElement] {
         guard depth < 40 else { return [] }
@@ -74,24 +66,6 @@ final class App {
             || NSWorkspace.shared.frontmostApplication?.processIdentifier == process.processIdentifier
     }
 
-    /// On a fresh CI machine macOS can leave an "… would like to control this
-    /// computer using accessibility features" prompt open. It stays frontmost
-    /// and takes every click, so on CI (only) it's described and closed.
-    func dismissAccessibilityPrompt() {
-        guard ProcessInfo.processInfo.environment["CI"] == "true",
-              let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier != process.processIdentifier,
-              front.bundleIdentifier?.localizedCaseInsensitiveContains("universalAccessAuthWarn") == true
-                || front.localizedName == "Accessibility" else { return }
-        let prompt = UIElement(ax: AXUIElementCreateApplication(front.processIdentifier))
-        print("closing \(front.bundleIdentifier ?? "?") (\(front.localizedName ?? "?")): "
-              + prompt.texts().joined(separator: " | "))
-        front.terminate()
-        Mouse.pause(0.5)
-        if !front.isTerminated { front.forceTerminate() }
-        Mouse.pause(0.5)
-    }
-
     var window: UIElement? {
         let ax: AXUIElement? = root.attribute(kAXMainWindowAttribute)
             ?? (root.attribute(kAXWindowsAttribute) as [AXUIElement]?)?.first
@@ -102,16 +76,14 @@ final class App {
     /// mouse-down only activates the window (SwiftUI views don't accept first
     /// mouse), so no drag starts. Since macOS 14 activation is cooperative: a
     /// process with no UI of its own (this runner, a CI agent) can't hand it
-    /// over with NSRunningApplication.activate() or AXFrontmost, and on CI
-    /// neither works. A real click on the window's title bar always does, so
-    /// that's the fallback. (The app also activates itself in UI-test mode.)
+    /// over, so the app activates itself in UI-test mode; a click on the
+    /// window's title bar is the fallback. (Setting AXFrontmost seemed to make the
+    /// system's AccessibilityUIServer frontmost on CI instead.)
     func activate() throws {
         let deadline = Date().addingTimeInterval(10)
         repeat {
             if isFrontmost { return }
-            dismissAccessibilityPrompt()
             NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
-            AXUIElementSetAttributeValue(root.ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             if let window {
                 AXUIElementPerformAction(window.ax, kAXRaiseAction as CFString)
                 Mouse.pause(0.3)

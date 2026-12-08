@@ -14,10 +14,8 @@ struct NotesCalApp: App {
                 .environmentObject(textAppearance)
                 .frame(minWidth: 980, minHeight: 600)
                 .task { await store.refresh() }
-                .onAppear {
-                    // UI tests run the bare executable, which macOS doesn't bring
-                    // to the front; drags only start in the active app.
-                    if Store.isUITest { NSApp.activate() }
+                .task {
+                    if Store.isUITest { await Self.comeToFront() }
                 }
         }
         .commands {
@@ -39,6 +37,20 @@ struct NotesCalApp: App {
             FocusTimerSettingsView()
                 .environmentObject(focusTimer)
                 .environmentObject(store)
+        }
+    }
+
+    /// UI tests run the bare executable (no app bundle), which macOS starts as
+    /// a background process that never becomes active, and drags only start in
+    /// the active app. Make it a regular app and bring it to the front, retrying
+    /// for a few seconds while the window appears.
+    @MainActor
+    private static func comeToFront() async {
+        NSApp.setActivationPolicy(.regular)
+        for _ in 0..<20 where !NSApp.isActive {
+            NSApp.activate()
+            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .milliseconds(250))
         }
     }
 }
