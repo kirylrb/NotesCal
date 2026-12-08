@@ -150,14 +150,14 @@ private struct DayHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(name)
-                    .scaledFont(.headline)
+                    .scaledFont(.heading)
                     .foregroundStyle(isTargeted || isToday ? Color.accentColor : .primary)
                 Text(day.formatted(.dateTime.day().month(.abbreviated)))
-                    .scaledFont(.subheadline)
+                    .scaledFont(.secondary)
                     .foregroundStyle(isToday ? Color.accentColor.opacity(0.8) : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .scaledFont(.caption, monospacedDigit: true)
+                        .scaledFont(.secondary, monospacedDigit: true)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -264,7 +264,6 @@ extension View {
 /// list/calendar/folder on the right. System fonts, colors and SF Symbols.
 struct RowView: View {
     @EnvironmentObject var store: Store
-    @EnvironmentObject var textAppearance: TextAppearance
     @Environment(\.textScale) private var scale
     let item: TimelineItem
 
@@ -325,7 +324,7 @@ struct RowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.title)
-                        .font(.system(size: textAppearance.bodyFontSize))
+                        .scaledFont(.body)
                         .lineLimit(2)
                         .strikethrough(isDone, color: .secondary)
                         .foregroundStyle(isDone ? .secondary : .primary)
@@ -338,14 +337,14 @@ struct RowView: View {
                     } icon: {
                         Image(systemName: item.kind.containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
                     }
-                    .scaledFont(.caption)
+                    .scaledFont(.secondary)
                     .foregroundStyle(.secondary)
                     .labelStyle(.titleAndIcon)
                 }
 
                 if let descriptionLine {
                     Text(descriptionLine)
-                        .scaledFont(.callout)
+                        .scaledFont(.secondary)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -414,7 +413,7 @@ struct RowView: View {
                     .foregroundStyle(tint)
             }
         }
-        .scaledFont(.caption)
+        .scaledFont(.secondary)
         .foregroundStyle(.secondary)
         .labelStyle(.titleAndIcon)
         .imageScale(.small)

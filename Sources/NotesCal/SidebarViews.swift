@@ -148,7 +148,7 @@ struct IssueView: View {
     var body: some View {
         Section {
             Text(text)
-                .scaledFont(.caption)
+                .scaledFont(.secondary)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open System Settings") {
@@ -156,7 +156,7 @@ struct IssueView: View {
                     NSWorkspace.shared.open(url)
                 }
             }
-            .scaledFont(.caption)
+            .scaledFont(.secondary)
         }
     }
 }

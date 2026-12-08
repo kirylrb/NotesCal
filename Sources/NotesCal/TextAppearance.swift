@@ -7,7 +7,7 @@ import AppKit
 @MainActor
 final class TextAppearance: ObservableObject {
     private static let key = "notescal.bodyFontSize"
-    private static let defaultSize: CGFloat = 14
+    nonisolated static let defaultSize: CGFloat = 14
     private static let sizeRange: ClosedRange<CGFloat> = 9...28
 
     @Published private(set) var bodyFontSize: CGFloat
@@ -53,29 +53,30 @@ extension EnvironmentValues {
     }
 }
 
-extension Font.TextStyle {
-    /// The style's size on macOS at the default text size. SwiftUI's text
-    /// styles don't follow a size setting on the Mac, so fonts are built from
-    /// these sizes times `textScale`.
+/// The app's type scale. All text uses one of these three sizes, so the
+/// timeline, detail pane and sidebar read as one set:
+/// - `title`: the big title of the selected item (26 pt, bold);
+/// - `body` and `heading`: item titles, note text, sidebar rows, day names
+///   and section headings (14 pt, the user's text size; headings in bold);
+/// - `secondary`: times, places, dates, counts, list names and hints (11 pt).
+/// Sizes are at the default text size; ⌘+ / ⌘- scale them all together.
+enum TextRole {
+    case title, heading, body, secondary
+
     var pointSize: CGFloat {
-        let style: NSFont.TextStyle = switch self {
-        case .largeTitle: .largeTitle
-        case .title: .title1
-        case .title2: .title2
-        case .title3: .title3
-        case .headline: .headline
-        case .subheadline: .subheadline
-        case .callout: .callout
-        case .footnote: .footnote
-        case .caption: .caption1
-        case .caption2: .caption2
-        default: .body
+        switch self {
+        case .title: return 26
+        case .heading, .body: return TextAppearance.defaultSize
+        case .secondary: return 11
         }
-        return NSFont.preferredFont(forTextStyle: style).pointSize
     }
 
-    /// The style's own weight (only the headline is bold on macOS).
-    var weight: Font.Weight { self == .headline ? .bold : .regular }
+    var weight: Font.Weight {
+        switch self {
+        case .title, .heading: return .bold
+        case .body, .secondary: return .regular
+        }
+    }
 }
 
 private struct ScaledFont: ViewModifier {
@@ -92,12 +93,13 @@ private struct ScaledFont: ViewModifier {
 
 extension View {
     /// A text style at the user's text size (⌘+ / ⌘-).
-    func scaledFont(_ style: Font.TextStyle, weight: Font.Weight? = nil, monospacedDigit: Bool = false) -> some View {
-        modifier(ScaledFont(size: style.pointSize, weight: weight ?? style.weight, monospacedDigit: monospacedDigit))
+    func scaledFont(_ role: TextRole, weight: Font.Weight? = nil, monospacedDigit: Bool = false) -> some View {
+        modifier(ScaledFont(size: role.pointSize, weight: weight ?? role.weight, monospacedDigit: monospacedDigit))
     }
 
     /// A fixed size (in points at the default text size) that follows the
-    /// user's text size; for symbols drawn next to text.
+    /// user's text size; only for symbols drawn next to text, never for text
+    /// (text uses a `TextRole`).
     func scaledFont(size: CGFloat, weight: Font.Weight = .regular) -> some View {
         modifier(ScaledFont(size: size, weight: weight, monospacedDigit: false))
     }
