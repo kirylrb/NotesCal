@@ -254,6 +254,21 @@ guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedV
     exit(2)
 }
 
+/// Whether posted mouse events reach the screen: a locked or headless session
+/// drops them, and then no click or drag can work.
+func describeSession() {
+    let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
+    let target = CGPoint(x: 300, y: 300)
+    Mouse.post(.mouseMoved, at: target)
+    Mouse.pause(0.3)
+    let now = CGEvent(source: nil)?.location ?? .zero
+    print("session: onConsole=\(session[kCGSessionOnConsoleKey as String] ?? "?") "
+          + "locked=\(session["CGSSessionScreenIsLocked"] ?? "no") "
+          + "postEventAccess=\(CGPreflightPostEventAccess()) "
+          + "cursor moved to \(target)? \(now == target) (at \(now))")
+}
+describeSession()
+
 let app: App
 do { app = try App(binary: args[1]) } catch {
     print("could not launch \(args[1]): \(error)")
