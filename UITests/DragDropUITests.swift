@@ -61,8 +61,35 @@ final class App {
         root = UIElement(ax: AXUIElementCreateApplication(process.processIdentifier))
     }
 
-    func activate() {
-        NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
+    var isFrontmost: Bool { (root.attribute(kAXFrontmostAttribute) as Bool?) ?? false }
+
+    /// Makes the app frontmost and waits until it is. Without this the first
+    /// mouse-down only activates the window (SwiftUI views don't accept first
+    /// mouse), so no drag starts. NSRunningApplication.activate() alone isn't
+    /// enough: since macOS 14 activation is cooperative, and a process with no
+    /// UI of its own (this runner, a CI agent) can't hand it over. Setting
+    /// AXFrontmost through the Accessibility API can.
+    func activate() throws {
+        let deadline = Date().addingTimeInterval(5)
+        repeat {
+            NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
+            AXUIElementSetAttributeValue(root.ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            if let window: AXUIElement = root.attribute(kAXMainWindowAttribute)
+                ?? (root.attribute(kAXWindowsAttribute) as [AXUIElement]?)?.first {
+                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            if isFrontmost { return }
+        } while Date() < deadline
+        throw Failure(description: "NotesCal didn't become the frontmost app after 5s")
+    }
+
+    /// The row titled `title`, on whichever day it is now.
+    func row(titled title: String) throws -> UIElement {
+        let suffix = "." + title
+        if let e = root.all(where: { $0.hasPrefix("timeline.row.") && $0.hasSuffix(suffix) }).first,
+           e.frame != nil { return e }
+        throw Failure(description: "no row titled \"\(title)\"; rows on screen: \(rowIDs())")
     }
 
     func quit() {
@@ -149,7 +176,8 @@ let tests: [UITest] = [
         try app.waitForRow("UI Test Note A", on: dayKey(2))
     },
     UITest(name: "drop a note on a row of another day moves it to that day") { app in
-        let row = try app.element("timeline.row.\(dayKey(2)).UI Test Note A")
+        // Wherever A is now, so a failure above doesn't fail this test too.
+        let row = try app.row(titled: "UI Test Note A")
         let target = try app.element("timeline.row.\(dayKey(3)).UI Test Note C")
         Mouse.drag(from: grabPoint(row.frame!), to: grabPoint(target.frame!))
         try app.waitForRow("UI Test Note A", on: dayKey(3))
@@ -183,13 +211,11 @@ do { app = try App(binary: args[1]) } catch {
     exit(2)
 }
 Mouse.pause(2)
-app.activate()
-Mouse.pause(1)
 
 var failed = 0
 for test in tests {
-    app.activate()
     do {
+        try app.activate()
         try test.run(app)
         print("✔ \(test.name)")
     } catch {
@@ -198,5 +224,15 @@ for test in tests {
     }
 }
 app.quit()
+if failed > 0 {
+    // The app logs drag starts, drops and moves: shows how far a failed drag got.
+    print("NotesCal drag log:")
+    let log = Process()
+    log.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+    log.arguments = ["show", "--last", "5m", "--style", "compact",
+                     "--predicate", "subsystem == \"com.example.NotesCal\""]
+    try? log.run()
+    log.waitUntilExit()
+}
 print(failed == 0 ? "All \(tests.count) UI tests passed." : "\(failed) of \(tests.count) UI tests failed.")
 exit(failed == 0 ? 0 : 1)
