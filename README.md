@@ -24,7 +24,7 @@ export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 On first launch macOS asks for permissions as needed:
 
 - **Calendars** — EventKit (timeline + create / move / delete events).
-- **Reminders** — EventKit (reminders with a due date in the timeline; check off / move / delete).
+- **Reminders** — EventKit (reminders with a due date in the timeline; move / delete).
 - **Automation → Notes** — AppleScript to list, open, create, and delete notes (edit existing notes in the Notes app).
 - **Notifications** — only when you start the focus timer.
 
@@ -80,11 +80,11 @@ Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper tr
 ## What it does
 
 - One timeline grouped by day. Events by start time, notes by last-modified time.
-- **Reminders** with a due date appear on their day. Check them off from the row, drag to another day to change the due date, delete, or open in Reminders. Sidebar has a toggle per reminder list.
+- **Reminders** with a due date appear on their day with a bell in their list's color (check them off in Reminders; done ones are dimmed). Drag to another day to change the due date, delete, or open in Reminders. Sidebar has a toggle per reminder list.
 - Filters: calendar, priority, reminder-list and notes-folder toggles, date ranges (including year), search.
 - **Priorities**: four local calendars (Do first, Schedule, Delegate, Avoid) are created at launch. Setting a note's priority (menu, or drag and drop between a note and a priority calendar in the sidebar) turns it into an all-day event in that calendar and marks the note done.
 - **Todos**: mark notes done locally; hide completed in the sidebar.
-- **Convert** any event, reminder or note into one of the other two (**Convert** button in the detail view, or right-click a row). *Convert To* replaces the original (for a repeating event, just that occurrence); *Copy As* keeps it. Title, text, date and time (all-day or not, end), location, link, alarms, repeat rules, priority and done state carry over where the target can hold them. A note made this way gets a When/Where/Calendar header, lands on the item's day, and remembers the time and options locally, so converting it back restores them. Note images don't carry over.
+- **Convert** any event, reminder or note into one of the other two (**Convert** button in the detail view, or right-click a row). The original is removed (for a repeating event, just that occurrence), and so are copies NotesCal made of it, so nothing is left twice: a note made with *New note for this event* is folded into the new item (its text is kept), and the event a note became by setting its priority is removed. Title, text, date and time (all-day or not, end), location, link, alarms, repeat rules, priority and done state carry over where the target can hold them. A note made this way gets a When/Where/Calendar header, lands on the item's day, and remembers the time and options locally, so converting it back restores them. Note images don't carry over.
 - **Create / delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
 - **Create / delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).
 - **Focus timer**: 🍅 next to the date range starts a focus timer; duration, sound, and sound repeats are in **Settings…** (⌘,). Selecting a sound previews it.

@@ -36,12 +36,6 @@ extension CalendarService {
         return all.filter { $0.date >= start && $0.date < end }
     }
 
-    func setReminderCompleted(id: String, completed: Bool) throws {
-        let reminder = try findReminder(id)
-        reminder.isCompleted = completed
-        try store.save(reminder, commit: true)
-    }
-
     /// Shifts the due (and start) date by whole days, keeping the time, if any.
     func moveReminder(id: String, byDays days: Int) throws {
         let reminder = try findReminder(id)

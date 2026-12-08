@@ -80,4 +80,19 @@ struct ConversionTests {
         #expect(moved.alarmDates == [date(2026, 12, 10, 8)])
         #expect(ItemConversion.shifted(s, toDay: date(2026, 12, 8, 20), calendar: cal) == s)
     }
+
+    @Test func eventNoteHeaderIsDropped() {
+        let body = "When: 7 Dec 2026 at 21:45\nWhere: Office\nCalendar: Work\n\nAsk about budget"
+        #expect(ItemConversion.strippingEventNoteHeader(body) == "Ask about budget")
+        #expect(ItemConversion.strippingEventNoteHeader("When: x\nCalendar: Work") == "")
+        #expect(ItemConversion.strippingEventNoteHeader("Plain text") == "Plain text")
+    }
+
+    @Test func appendingFoldsTextOnce() {
+        #expect(ItemConversion.appending("B", to: "A") == "A\n\nB")
+        #expect(ItemConversion.appending("B", to: nil) == "B")
+        #expect(ItemConversion.appending("", to: "A") == "A")
+        #expect(ItemConversion.appending("", to: " ") == nil)
+        #expect(ItemConversion.appending("A", to: "A and more") == "A and more")
+    }
 }

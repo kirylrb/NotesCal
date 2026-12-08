@@ -142,6 +142,27 @@ enum ItemConversion {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Body of a note made with "New note for this event", without the
+    /// When/Where/Calendar lines it started with.
+    static func strippingEventNoteHeader(_ body: String) -> String {
+        var lines = body.components(separatedBy: .newlines)
+        let prefixes = ["When: ", "Where: ", "Calendar: "]
+        while let first = lines.first {
+            let t = first.trimmingCharacters(in: .whitespaces)
+            guard t.isEmpty || prefixes.contains(where: t.hasPrefix) else { break }
+            lines.removeFirst()
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// `extra` added below `text` after a blank line (either may be empty).
+    static func appending(_ extra: String, to text: String?) -> String? {
+        let a = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let b = extra.trimmingCharacters(in: .whitespacesAndNewlines)
+        if b.isEmpty || a.contains(b) { return a.isEmpty ? nil : a }
+        return a.isEmpty ? b : a + "\n\n" + b
+    }
+
     /// The schedule's times moved by whole days when the note was moved in
     /// NotesCal after the conversion (keeps time of day and duration).
     static func shifted(_ s: NoteSchedule, toDay day: Date, calendar: Calendar) -> NoteSchedule {

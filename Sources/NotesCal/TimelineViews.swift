@@ -336,14 +336,13 @@ struct RowView: View {
             .help(store.notePriority(for: item).title)
             .accessibilityLabel(isDone ? "Mark not done" : "Mark done")
         case .reminder:
-            Button {
-                store.toggleReminderCompleted(item)
-            } label: {
-                TodoCircle(isOn: isDone, color: tint)
-            }
-            .buttonStyle(.plain)
-            .help(isDone ? "Mark not done in Reminders" : "Mark done in Reminders")
-            .accessibilityLabel(isDone ? "Mark not done" : "Mark done")
+            // Not a checkbox: reminders are checked off in Reminders, not here.
+            Image(systemName: "bell.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(tint.opacity(isDone ? 0.4 : 1))
+                .frame(width: 18, height: 18)
+                .help(isDone ? "Done in Reminders" : item.container)
+                .accessibilityLabel(isDone ? "Reminder, done" : "Reminder")
         case .event:
             // Events aren't tasks: a calendar-colored bar, like calendar items in Todoist.
             Capsule()

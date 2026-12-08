@@ -235,6 +235,13 @@ extension CalendarService {
         )
     }
 
+    /// Deletes an event by identifier (one that isn't on the timeline, such as
+    /// the event a note was turned into). Does nothing when it's already gone.
+    func deleteEvent(identifier: String) throws {
+        guard let event = store.event(withIdentifier: identifier) else { return }
+        try store.remove(event, span: .thisEvent, commit: true)
+    }
+
     /// Creates an event from converted content in the writable calendar named
     /// like its source (else the default calendar). Returns the event's TimelineItem id.
     func createEvent(from c: ConvertedContent) throws -> String {

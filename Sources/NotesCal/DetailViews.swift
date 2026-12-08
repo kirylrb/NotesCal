@@ -162,15 +162,6 @@ struct ReminderDetail: View {
 
                 Divider()
                 HStack {
-                    Button {
-                        store.toggleReminderCompleted(item)
-                    } label: {
-                        Label(
-                            item.isCompleted ? "Mark not done" : "Mark done",
-                            systemImage: item.isCompleted ? "circle" : "checkmark.circle"
-                        )
-                    }
-                    .buttonStyle(.glass)
                     Button("Open in Reminders") { store.openInReminders(item) }
                         .buttonStyle(.glassProminent)
                         .help("Edit this reminder in Reminders")
@@ -326,8 +317,9 @@ final class NoteBodyLoader: ObservableObject {
 
 
 
-/// "Convert to" (the original is removed) and "Copy as" (it's kept) for the
-/// two other kinds. Title, text, time and options carry over.
+/// "Convert to" the two other kinds. The original is removed (with copies
+/// NotesCal made of it), so nothing is left twice. Title, text, time and
+/// options carry over.
 struct ConvertMenuItems: View {
     @EnvironmentObject var store: Store
     let item: TimelineItem
@@ -341,15 +333,6 @@ struct ConvertMenuItems: View {
             ForEach(targets, id: \.self) { kind in
                 Button {
                     Task { await store.convert(item, to: kind) }
-                } label: {
-                    Label(kind.displayName, systemImage: kind.symbol)
-                }
-            }
-        }
-        Section("Copy As") {
-            ForEach(targets, id: \.self) { kind in
-                Button {
-                    Task { await store.convert(item, to: kind, keepOriginal: true) }
                 } label: {
                     Label(kind.displayName, systemImage: kind.symbol)
                 }

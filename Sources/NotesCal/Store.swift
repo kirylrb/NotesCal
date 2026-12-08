@@ -132,6 +132,14 @@ final class Store: ObservableObject {
     }
 
     private static let noteSchedulesKey = "NotesCal.noteSchedules"
+    private static let eventNotesKey = "NotesCal.eventNoteIDs"
+
+    /// Event sourceID → id of the note made for it with "New note for this
+    /// event", so converting the event folds that note in instead of leaving it.
+    private var eventNoteIDs: [String: String] =
+        Store.defaults.dictionary(forKey: eventNotesKey) as? [String: String] ?? [:] {
+        didSet { Store.defaults.set(eventNoteIDs, forKey: Self.eventNotesKey) }
+    }
 
     /// Note sourceID → time and options of the event or reminder it was
     /// converted from (Notes can't store them), used when converting it back.
@@ -372,9 +380,14 @@ final class Store: ObservableObject {
         return try await notesService.noteBlocks(ofNoteID: note.sourceID)
     }
 
+    /// Title of the note "New note for this event" makes.
+    private static func eventNoteTitle(for event: TimelineItem) -> String {
+        "\(event.title) — \(event.date.formatted(date: .abbreviated, time: .omitted))"
+    }
+
     func createNote(for event: TimelineItem) async {
         let day = event.date.formatted(date: .abbreviated, time: .omitted)
-        let title = "\(event.title) — \(day)"
+        let title = Self.eventNoteTitle(for: event)
         var lines: [String] = []
         if event.isAllDay {
             lines.append("When: \(day) (all day)")
@@ -387,6 +400,7 @@ final class Store: ObservableObject {
         do {
             let id = try await notesService.createNote(title: title, lines: lines)
             guard !id.isEmpty else { return }
+            eventNoteIDs[event.sourceID] = id
             let item = TimelineItem(
                 id: "note:\(id)", kind: .note, sourceID: id,
                 title: title, date: Date(), container: "Notes", color: .yellow
@@ -402,13 +416,21 @@ final class Store: ObservableObject {
 
     /// Turns an item into another kind, carrying over its title, text, time
     /// (all-day or not, end), location, link, alarms, repeat rules, priority and
-    /// done state where the target can hold them. With `keepOriginal` false the
-    /// original is removed once the new item exists (for a repeating event, only
-    /// this occurrence).
-    func convert(_ item: TimelineItem, to target: ItemKind, keepOriginal: Bool = false) async {
+    /// done state where the target can hold them. Once the new item exists the
+    /// original is removed (for a repeating event, only this occurrence), and so
+    /// are copies NotesCal made of it (see `linkedCopies`), so nothing is left twice.
+    func convert(_ item: TimelineItem, to target: ItemKind) async {
         guard item.kind != target, !Self.isUITest else { return }
         do {
-            let content = try await convertedContent(of: item)
+            var content = try await convertedContent(of: item)
+            let copies = linkedCopies(of: item)
+            // Text typed into a note made for this event moves into the new item.
+            for note in copies.fold {
+                let body = ItemConversion.strippingEventNoteHeader(
+                    (try? await noteBody(for: note)) ?? ""
+                )
+                content.notes = ItemConversion.appending(body, to: content.notes)
+            }
             let newID: String
             switch target {
             case .event:
@@ -427,14 +449,23 @@ final class Store: ObservableObject {
                 newID = try await createNote(from: content)
             }
 
-            if !keepOriginal {
+            do {
+                try await deleteItem(item)
+            } catch {
+                report("Made the \(target.displayName.lowercased()), but couldn't remove the original: "
+                       + error.localizedDescription, for: item.kind)
+            }
+            for copy in copies.fold + copies.drop {
                 do {
-                    try await deleteItem(item)
+                    try await deleteItem(copy)
                 } catch {
-                    report("Made the \(target.displayName.lowercased()), but couldn't remove the original: "
-                           + error.localizedDescription, for: item.kind)
+                    report("Couldn't remove “\(copy.title)”: " + error.localizedDescription, for: copy.kind)
                 }
             }
+            if let eventID = copies.eventID {
+                try? calendarService.deleteEvent(identifier: eventID)
+            }
+            eventNoteIDs.removeValue(forKey: item.sourceID)
             switch target {
             case .event: await loadEvents()
             case .reminder: await loadReminders()
@@ -444,6 +475,28 @@ final class Store: ObservableObject {
             selection = newID
         } catch {
             report(error.localizedDescription, for: target)
+        }
+    }
+
+    /// Items NotesCal made from `item` that would be left as duplicates:
+    /// `fold` – notes made with "New note for this event" (their text is kept);
+    /// `drop` – done notes this event was made from by setting a priority;
+    /// `eventID` – the event a note was turned into by setting its priority.
+    private func linkedCopies(of item: TimelineItem) -> (fold: [TimelineItem], drop: [TimelineItem], eventID: String?) {
+        switch item.kind {
+        case .event:
+            let linkedID = eventNoteIDs[item.sourceID]
+            let title = Self.eventNoteTitle(for: item)
+            let fold = notes.filter { $0.sourceID == linkedID || $0.title == title }
+            let drop = notes.filter { note in
+                noteEventIDs[note.sourceID] == item.sourceID
+                    && !fold.contains { $0.sourceID == note.sourceID }
+            }
+            return (fold, drop, nil)
+        case .note:
+            return ([], [], noteEventIDs[item.sourceID])
+        case .reminder:
+            return ([], [], nil)
         }
     }
 
@@ -869,19 +922,6 @@ final class Store: ObservableObject {
         }
         contentRevision += 1
         itemPendingDelete = nil
-    }
-
-    /// Checks a reminder off (or back on) in Reminders.
-    func toggleReminderCompleted(_ reminder: TimelineItem) {
-        Task {
-            do {
-                try calendarService.setReminderCompleted(id: reminder.sourceID, completed: !reminder.isCompleted)
-                await loadReminders()
-                contentRevision += 1
-            } catch {
-                remindersIssue = error.localizedDescription
-            }
-        }
     }
 
     /// Best effort: Reminders' URL scheme; falls back to just opening the app.
