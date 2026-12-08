@@ -1,160 +1,195 @@
 # NotesCal
 
-A native SwiftUI macOS app that shows Apple Calendar events and Apple Notes in one timeline.
+**Your calendar, reminders and notes in one timeline.**
 
-## Build and run (this Mac)
+NotesCal is a small Mac app that puts your Apple Calendar events, Reminders and Apple Notes side by side, day by day. Instead of switching between three apps to see what's going on, you see it all in one list.
 
-Targets macOS 27 Golden Gate on Apple silicon. Needs the macOS 27 SDK (Xcode or the matching Command Line Tools).
+**Why you might like it**
 
-```bash
-chmod +x build.sh
-./build.sh --run
-```
-
-The default build uses an **ad-hoc signature** (`codesign -s -`). No Apple Developer account is required. The app runs on the machine that built it.
-
-Optional Developer ID / distribution identity (paid Apple Developer Program):
-
-```bash
-export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
-./build.sh
-# then notarize with notarytool / altool as usual
-```
-
-On first launch macOS asks for permissions as needed:
-
-- **Calendars** — EventKit (timeline + create / move / delete events).
-- **Reminders** — EventKit (reminders with a due date in the timeline; move / delete).
-- **Automation → Notes** — AppleScript to list, open, create, and delete notes (edit existing notes in the Notes app).
-- **Notifications** — only when you start the focus timer.
-
-If you miss a prompt, enable it in **System Settings → Privacy & Security**.  
-To reset Apple Events prompts:
-
-```bash
-tccutil reset AppleEvents com.example.NotesCal
-```
-
-(after you change the bundle ID, use that ID instead).
+- **Everything in one place.** Events, reminders and notes, grouped by day, with today highlighted.
+- **Works with the apps you already use.** Nothing to import or sync. NotesCal reads Calendar, Reminders and Notes directly and changes them for you.
+- **Plan by dragging.** Drag anything to another day to move it.
+- **Simple priorities.** Sort notes and events into *Do first*, *Schedule*, *Delegate* and *Avoid*.
+- **Private.** Everything stays on your Mac. Nothing is uploaded anywhere.
+- **Native and light.** A real Mac app that looks and feels like Calendar and Notes.
 
 ---
 
-## Run on another Mac (no Developer account)
+## Installation
 
-Ad-hoc signed apps are blocked by Gatekeeper when they leave the build machine. There is no free notarization path, so use one of the two workarounds below.
+NotesCal isn't in the App Store, so you build it once on your Mac. It takes a few minutes and you only need the Terminal app. You need **macOS 27** on an Apple silicon Mac.
 
-### Option A — Give the recipient the pre-built `.app` (quickest for demos)
+1. **Install Apple's developer tools** (free). Open **Terminal** and run:
+
+   ```bash
+   xcode-select --install
+   ```
+
+   Click **Install** in the window that appears and wait until it finishes. If it says the tools are already installed, go on.
+
+2. **Download NotesCal and build it:**
+
+   ```bash
+   git clone https://github.com/kirylrb/NotesCal.git
+   cd NotesCal
+   ./build.sh --run
+   ```
+
+   NotesCal opens when the build is done.
+
+3. **Move it to Applications** (optional), so you can open it from Launchpad or Spotlight like any other app:
+
+   ```bash
+   mv build/NotesCal.app /Applications/
+   ```
+
+4. **Allow access.** The first time, macOS asks whether NotesCal may use your **Calendars**, **Reminders** and **Notes**. Click **Allow** for each. The focus timer asks for **Notifications** the first time you start it.
+
+   Missed a prompt? Open **System Settings → Privacy & Security** and switch NotesCal on under **Calendars**, **Reminders** or **Automation → Notes**. NotesCal also shows a button in its sidebar that takes you there.
+
+**To update** later, run this in the NotesCal folder:
+
+```bash
+git pull
+./build.sh --run
+```
+
+Want to give NotesCal to a friend? See [Running it on another Mac](#running-it-on-another-mac).
+
+---
+
+## Features
+
+### The timeline
+
+- **One list, grouped by day:** events at their start time, reminders on their due date, notes on the day you last edited them.
+- **Today stands out** with a soft highlight, and the list scrolls to it.
+- **Date ranges:** today, a week or month either side, past or next 30 days, this year, all time and more.
+- **Search** across titles, places, calendar and folder names, and the notes attached to events and reminders.
+- **Filters in the sidebar:** switch any calendar, reminder list or notes folder on or off (smart folders included). Your choices are remembered when you quit.
+- **Hide completed** items to keep the list short.
+
+### Creating and changing things
+
+- **New Event, New Reminder, New Note** from the **+** button. NotesCal creates the item and opens it in Calendar, Reminders or Notes for you to fill in.
+- **Drag to another day** to move an event, change a reminder's due date or show a note on a different day.
+- **Open in Calendar / Reminders / Notes** to edit anything in its own app.
+- **Delete** anything. Items that are already done are deleted right away; anything else asks first.
+- **Mark notes done** with the round checkbox.
+- **New note for this event:** starts a note with the event's time, place and calendar already filled in.
+
+### Priorities
+
+- Four priority calendars are created for you: **Do first**, **Schedule**, **Delegate** and **Avoid**.
+- Give a **note** a priority and it goes on your calendar as an all-day event in that priority's calendar.
+- Give an **event** a priority and it moves into that priority's calendar.
+- Set a priority from the **Priority** menu, by dragging an item onto a priority calendar in the sidebar, or by dragging a priority calendar onto an item.
+
+### Convert anything
+
+- Turn an **event, reminder or note into either of the other two**: right-click it, or use the **Convert** button. The title, text, date and time, place, link, alerts, repeats, priority and done state come along wherever they fit, and the original is removed so nothing shows up twice.
+
+### And also
+
+- **Focus timer 🍅:** click the tomato in the toolbar to start a focus session. Choose its length and sound in **Settings** (⌘,).
+- **Text size:** make all text bigger or smaller with ⌘+ and ⌘−, and back to normal with ⌘0.
+- **Related items:** an event shows notes with a similar title, and a note shows similar events.
+- **Note pictures** show right in the note's view.
+
+---
+
+## Good to know
+
+- **Editing happens in Apple's apps.** NotesCal shows your notes, events and reminders and can create, move, convert and delete them, but to change the text you use **Open in Notes / Calendar / Reminders**.
+- **Moving a note to another day** only changes where NotesCal shows it. Notes itself always keeps the real edit date.
+- **Search doesn't look inside note text.**
+- **Locked (password-protected) notes** can't be read.
+- **Events that span several days** appear on their first day only.
+- **Recently Deleted** notes are skipped. This only works when your Mac is set to English.
+- With a very large Notes library, opening a note can take a moment, because its text loads only when you select it.
+
+## Privacy
+
+Everything stays on your Mac. NotesCal reads and changes your calendar, reminders and notes only on your computer and sends nothing anywhere. It keeps a few settings on your Mac: your filters, which notes you marked done, and a list of note titles so they appear quickly at launch. See [PRIVACY.md](PRIVACY.md) for details.
+
+---
+
+## Running it on another Mac
+
+A copy you built yourself is only trusted on your own Mac. To share it without a paid Apple Developer account, choose one of these:
+
+**Option A: build it on the other Mac (most reliable).** Follow the [installation steps](#installation) there.
+
+**Option B: send the app itself.**
 
 1. Copy `build/NotesCal.app` (or a zip of it) to the other Mac.
-2. In Terminal on the **target** Mac:
+2. On that Mac, run this in Terminal so macOS stops blocking it:
 
    ```bash
    xattr -cr /path/to/NotesCal.app
    ```
 
-   This removes the `com.apple.quarantine` flag that Gatekeeper uses to reject downloaded/copied apps.
+3. The first time, **right-click the app → Open** and confirm. If macOS still blocks it, go to **System Settings → Privacy & Security**, find the message about NotesCal and click **Open Anyway**.
 
-3. **Do not double-click the first time.**  
-   Right-click (or Control-click) the app → **Open**.  
-   Confirm the dialog.  
-   If macOS still blocks it, open **System Settings → Privacy & Security**, scroll to the message about NotesCal, and click **Open Anyway**.
+After that it opens normally.
 
-4. Grant Calendar and Automation permissions when the app asks.
-
-The app is still signed (ad-hoc + Hardened Runtime + the same entitlements). After the quarantine flag is cleared and the user has explicitly allowed it once, subsequent launches work normally.
-
-### Option B — Build from source on the target Mac (most reliable)
+**Resetting the Notes permission.** If NotesCal stops being able to read Notes, reset its permission and allow it again when asked:
 
 ```bash
-# on the other Mac
-git clone <your-repo>   # or copy the whole project folder
-cd NotesCal
-chmod +x build.sh
-./build.sh --run
+tccutil reset AppleEvents com.example.NotesCal
 ```
-
-Because the binary is built and ad-hoc-signed **on that machine**, Gatekeeper treats it as a local development build and it runs without the quarantine dance.
 
 ---
 
-## What it does
+## For developers
 
-- One timeline grouped by day. Events by start time, notes by last-modified time.
-- **Reminders** with a due date appear on their day with a bell in their list's color (check them off in Reminders; done ones are dimmed). Drag to another day to change the due date, delete, or open in Reminders. Sidebar has a toggle per reminder list.
-- Filters: calendar, priority, reminder-list and notes-folder toggles, date ranges (including year), search. Toggles, the date range and hide-completed are kept between launches.
-- **Priorities**: four local calendars (Do first, Schedule, Delegate, Avoid) are created at launch. Setting a note's priority (menu, or drag and drop between a note and a priority calendar in the sidebar) turns it into an all-day event in that calendar and marks the note done. Events get a priority the same ways (the **Priority** menu in the event's detail view, or drag and drop): the event moves to that priority's calendar, a repeating event with all its occurrences.
-- **Todos**: mark notes done locally; hide completed in the sidebar.
-- **Convert** any event, reminder or note into one of the other two (**Convert** button in the detail view, or right-click a row). The original is removed (for a repeating event, just that occurrence), and so are copies NotesCal made of it, so nothing is left twice: a note made with *New note for this event* is folded into the new item (its text is kept), and the event a note became by setting its priority is removed. Title, text, date and time (all-day or not, end), location, link, alarms, repeat rules, priority and done state carry over where the target can hold them. A note made this way gets a When/Where/Calendar header, lands on the item's day, and remembers the time and options locally, so converting it back restores them. Note images don't carry over.
-- **New Event** (toolbar **+**) makes an hour-long "New Event" from the next half hour in the default calendar and opens it in Calendar to fill in. **Delete** events (EventKit); drag an event to another day to move it. To edit one, use **Open in Calendar**.
-- **New Reminder** (toolbar **+**) makes "New Reminder" due today in the default list and opens it in Reminders to fill in.
-- **New Note** (toolbar **+**) makes an empty note and shows it in Notes. **Delete** notes; edit them with **Open in Notes** (no in-app editor). Drag a note to another day to show it there (stored in NotesCal only, since Notes' edit date is read-only).
-- **Focus timer**: 🍅 next to the date range starts a focus timer; duration, sound, and sound repeats are in **Settings…** (⌘,). Selecting a sound previews it.
-- Related notes/events by title overlap; “Open in Notes / Calendar”.
+### Building
 
-## Privacy (on-device)
+- `./build.sh` builds a release version into `build/NotesCal.app`; `./build.sh --run` also opens it.
+- The default signature is **ad hoc** (`codesign -s -`), so no Apple Developer account is needed. To sign with your own identity for notarized distribution:
 
-Calendar and note content are accessed only on your Mac. The app does not upload that data. Preferences (completed notes, hide-completed) and a cache of the notes list (titles, folders and dates, no note text, so notes show at launch before Notes answers) use `UserDefaults` in the app container. See [PRIVACY.md](PRIVACY.md) for a hostable privacy policy template.
+  ```bash
+  export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+  ./build.sh
+  # then notarize with notarytool as usual
+  ```
 
-## Distribution
+- **Auto-reload while developing:** run `git config core.hooksPath .githooks`. After every commit, merge or rebase, `scripts/dev-reload.sh` rebuilds and restarts the app in the background (log: `build/reload.log`; skip it once with `NOTESCAL_NO_RELOAD=1`).
 
-| Path | Calendar + Notes | Notes |
-| --- | --- | --- |
-| **Ad-hoc + Gatekeeper bypass** (this repo’s default, free) | Yes | Yes (sandbox + Notes temporary exception + user Automation grant) |
-| **Developer ID + notarization** (recommended for public download) | Yes | Yes |
-| **Mac App Store** | Calendar: yes | **High rejection risk** — Apple often disallows temporary Apple-event exceptions to system Notes; no public Notes read API |
+### How the data is read
 
-This project is prepared for **direct distribution** while keeping full Notes functionality:
-
-- App Sandbox enabled
-- Calendar entitlement
-- Automation + temporary exception for `com.apple.Notes`
-- Accurate privacy usage strings
-- `PrivacyInfo.xcprivacy` (UserDefaults CA92.1)
-- Hardened Runtime in `build.sh`
-- Privacy policy template
-
-**Still required from you before shipping a notarized build:** real bundle ID, Apple Developer account signing, notarization, privacy policy URL, screenshots / listing, and testing on target macOS.
-
-### Why ad-hoc alone is not enough for other Macs
-
-macOS Gatekeeper requires either:
-
-- a **Developer ID** signature + successful **notarization**, or  
-- the user to explicitly clear quarantine (`xattr -cr`) and approve the app once.
-
-There is no free Apple service that notarizes ad-hoc binaries. That is why the README documents the two free workarounds above.
-
-## How the data is read
-
-| Source | API |
+| Source | How |
 | --- | --- |
 | Calendar | EventKit (`EKEventStore`) |
-| Reminders | EventKit, same store (`ReminderService.swift`) |
-| Notes | Notes.app AppleScript via `NSAppleScript` (no public Notes framework) |
+| Reminders | EventKit, the same store (`ReminderService.swift`) |
+| Notes | Notes' AppleScript dictionary through `NSAppleScript` (Apple has no public Notes framework) |
 
-## Known limitations
-
-- Notes AppleScript can be slow on very large libraries; bodies load when selected.
-- Password-protected notes cannot be read.
-- Search does not include note bodies.
-- “Recently Deleted” is skipped (English folder name).
-- Multi-day events appear on their start day only.
-- “Open in Calendar” via `ical://` is best effort.
-
-## Project layout
+### Project layout
 
 | Area | Files |
 | --- | --- |
 | App entry | `NotesCalApp.swift` |
 | State | `Store.swift`, `FocusTimer.swift`, `TextAppearance.swift` |
-| Services | `CalendarService.swift`, `NotesService.swift` |
-| Models | `Models.swift`, `TimelineLogic.swift` (pure date/order/drag rules, unit-tested), `Conversion.swift` (event/reminder/note conversion rules, unit-tested) |
+| Services | `CalendarService.swift`, `ReminderService.swift`, `NotesService.swift` |
+| Models and rules | `Models.swift`, `TimelineLogic.swift` (dates, order, drag and drop, Notes folders; unit-tested), `Conversion.swift` (event/reminder/note conversion; unit-tested) |
 | Views | `ContentView.swift`, `SidebarViews.swift`, `TimelineViews.swift`, `DetailViews.swift`, `SettingsViews.swift`, `NoteImageViews.swift`, `ViewHelpers.swift` |
+| Test support | `UITestFixtures.swift` |
 
-**Text size:** ⌘+ / ⌘- / ⌘0 (View menu). Applies to note bodies, event notes, and list titles.
+### Tests
 
-## Tests
+- **Unit tests** live in `Tests/NotesCalTests` (Swift Testing). They run on GitHub Actions for every push and pull request to `main` (`.github/workflows/swift.yml`, on the `xcode-27` runner). The local build doesn't run them; run `swift test` yourself (it needs Xcode, not just the Command Line Tools).
+- **UI tests** for drag and drop live in `UITests/` and run in the same workflow. `UITests/run-ui-tests.sh` builds the app and launches it with `NOTESCAL_UI_TEST=1`: three sample notes, no access to your Calendar, Reminders or Notes, and settings in a throwaway `NotesCal.UITests` domain. It drags rows with real mouse events and checks where they land. To run them locally, give your terminal Accessibility permission (**System Settings → Privacy & Security → Accessibility**) and keep your hands off the mouse for about 20 seconds.
 
-Unit tests for the timeline logic live in `Tests/NotesCalTests` (Swift Testing) and run on GitHub Actions for every push and pull request to `main` (`.github/workflows/swift.yml`, on the `xcode-27` runner for the macOS 27 SDK). The local build (`build.sh`, the commit hooks) doesn't run them; run `swift test` yourself if you want to.
+### Distribution
 
-UI tests for drag and drop live in `UITests/` and run in the same workflow after the unit tests. `UITests/run-ui-tests.sh` builds the app, launches it with `NOTESCAL_UI_TEST=1` (three fixture notes, no Calendar/Notes/Reminders access, settings in a throwaway `NotesCal.UITests` defaults domain), finds rows and day headers by accessibility identifier (`timeline.row.<yyyy-MM-dd>.<title>`, `timeline.day.<yyyy-MM-dd>`) and drags with real mouse events, then checks which day each note ended up under. To run them locally, give your terminal Accessibility permission (System Settings → Privacy & Security → Accessibility) and keep your hands off the mouse for ~20 seconds.
+| Path | Calendar and Reminders | Notes |
+| --- | --- | --- |
+| **Ad hoc + Gatekeeper bypass** (this repo's default, free) | Yes | Yes (sandbox, Notes temporary exception, user's Automation permission) |
+| **Developer ID + notarization** (best for public download) | Yes | Yes |
+| **Mac App Store** | Yes | **Likely rejected:** Apple usually refuses temporary Apple-event exceptions for Notes, and there's no public Notes API |
+
+The project is set up for direct distribution with full Notes support: App Sandbox, the Calendars entitlement, Automation with a temporary exception for `com.apple.Notes`, privacy usage strings, `PrivacyInfo.xcprivacy` (UserDefaults CA92.1), Hardened Runtime and a privacy policy template.
+
+Before shipping a notarized build you still need a real bundle ID (it's `com.example.NotesCal` now), Developer ID signing, notarization, a privacy policy URL, and testing on the target macOS.
+
+**Why ad hoc isn't enough for other Macs:** Gatekeeper accepts an app from elsewhere only when it has a Developer ID signature and passed notarization, or when the user clears the quarantine flag (`xattr -cr`) and approves it once. Apple has no free notarization for ad hoc builds, hence the workarounds above.

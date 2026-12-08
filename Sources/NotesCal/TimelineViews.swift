@@ -104,7 +104,7 @@ private struct TimelineRow: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { store.selection = item.id }
-            Divider().padding(.leading, 34)
+            TimelineRule()
         }
         .id(Self.viewID(item))
         .onDrag {
@@ -149,13 +149,26 @@ private struct DayHeader: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            Divider()
+            TimelineRule()
         }
         .padding(.top, 8)
         .todayBand(isToday)
         // Opaque under the band, since the header stays pinned over the rows
         // scrolling under it.
         .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
+/// The one hairline used in the timeline, under day headers and rows alike:
+/// full width, one device pixel, in the system separator color.
+private struct TimelineRule: View {
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(maxWidth: .infinity)
+            .frame(height: 1 / displayScale)
     }
 }
 
