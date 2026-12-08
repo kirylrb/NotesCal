@@ -155,6 +155,7 @@ tccutil reset AppleEvents com.example.NotesCal
   ```
 
 - **Auto-reload while developing:** run `git config core.hooksPath .githooks`. After every commit, merge or rebase, `scripts/dev-reload.sh` rebuilds and restarts the app in the background (log: `build/reload.log`; skip it once with `NOTESCAL_NO_RELOAD=1`).
+- **App icon:** edit `Resources/AppIcon.png`, then run `./scripts/make-icon.sh` to rebuild `Resources/AppIcon.icns`. It cuts the artwork to the standard app-icon shape and leaves out the 16 and 32 px sizes, so macOS 26+ doesn't shrink the icon into a gray square.
 
 ### How the data is read
 
