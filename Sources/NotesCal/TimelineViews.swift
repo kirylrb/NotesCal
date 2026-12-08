@@ -17,6 +17,7 @@ struct TimelineList: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     ForEach(store.sections) { section in
+                        let isToday = Calendar.current.isDateInToday(section.day)
                         Section {
                             if section.items.isEmpty {
                                 Text("Nothing scheduled")
@@ -24,15 +25,17 @@ struct TimelineList: View {
                                     .padding(.vertical, 6)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
+                                    .todayBand(isToday)
                                     .dayDropTarget(section.day)
                             }
                             ForEach(section.items) { item in
                                 TimelineRow(item: item, isSelected: store.selection == item.id)
+                                    .todayBand(isToday)
                                     .dayDropTarget(section.day, row: item)
                             }
                         } header: {
                             DayHeader(day: section.day, count: section.items.count,
-                                      isTargeted: store.dropTargetDay == section.day)
+                                      isToday: isToday, isTargeted: store.dropTargetDay == section.day)
                                 .contentShape(Rectangle())
                                 .dayDropTarget(section.day)
                                 .accessibilityIdentifier(TimelineLogic.dayIdentifier(section.day, calendar: .current))
@@ -120,6 +123,7 @@ private struct TimelineRow: View {
 private struct DayHeader: View {
     let day: Date
     let count: Int
+    let isToday: Bool
     let isTargeted: Bool
 
     private var name: String {
@@ -135,10 +139,10 @@ private struct DayHeader: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(name)
                     .font(.headline)
-                    .foregroundStyle(isTargeted ? Color.accentColor : .primary)
+                    .foregroundStyle(isTargeted || isToday ? Color.accentColor : .primary)
                 Text(day.formatted(.dateTime.day().month(.abbreviated)))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isToday ? Color.accentColor.opacity(0.8) : .secondary)
                 if count > 0 {
                     Text("\(count)")
                         .font(.caption.monospacedDigit())
@@ -148,7 +152,22 @@ private struct DayHeader: View {
             Divider()
         }
         .padding(.top, 8)
+        .todayBand(isToday)
+        // Opaque under the band, since the header stays pinned over the rows
+        // scrolling under it.
         .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
+private extension View {
+    /// A faint accent band behind today's header and rows, across the
+    /// timeline's full width (past its horizontal padding).
+    func todayBand(_ isToday: Bool) -> some View {
+        background {
+            if isToday {
+                Color.accentColor.opacity(0.06).padding(.horizontal, -12)
+            }
+        }
     }
 }
 
