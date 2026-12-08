@@ -320,6 +320,7 @@ struct RowView: View {
                     store.resetNoteDate(item)
                 }
             }
+            ConvertMenuItems(item: item)
         }
     }
 

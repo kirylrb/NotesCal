@@ -110,6 +110,7 @@ struct EventDetail: View {
                         Task { await store.createNote(for: item) }
                     }
                     .buttonStyle(.glass)
+                    ConvertMenu(item: item)
                     Button("Delete", role: .destructive) {
                         store.requestDelete(item)
                     }
@@ -173,6 +174,7 @@ struct ReminderDetail: View {
                     Button("Open in Reminders") { store.openInReminders(item) }
                         .buttonStyle(.glassProminent)
                         .help("Edit this reminder in Reminders")
+                    ConvertMenu(item: item)
                     Button("Delete", role: .destructive) {
                         store.requestDelete(item)
                     }
@@ -279,6 +281,7 @@ struct NoteDetail: View {
                     Button("Open in Notes") { store.openInNotes(item) }
                         .buttonStyle(.glassProminent)
                         .help("Edit this note in Notes")
+                    ConvertMenu(item: item)
                     Button("Delete", role: .destructive) {
                         store.requestDelete(item)
                     }
@@ -322,3 +325,49 @@ final class NoteBodyLoader: ObservableObject {
 }
 
 
+
+/// "Convert to" (the original is removed) and "Copy as" (it's kept) for the
+/// two other kinds. Title, text, time and options carry over.
+struct ConvertMenuItems: View {
+    @EnvironmentObject var store: Store
+    let item: TimelineItem
+
+    private var targets: [ItemKind] {
+        [ItemKind.event, .reminder, .note].filter { $0 != item.kind }
+    }
+
+    var body: some View {
+        Section(item.isRecurring ? "Convert This Occurrence To" : "Convert To") {
+            ForEach(targets, id: \.self) { kind in
+                Button {
+                    Task { await store.convert(item, to: kind) }
+                } label: {
+                    Label(kind.displayName, systemImage: kind.symbol)
+                }
+            }
+        }
+        Section("Copy As") {
+            ForEach(targets, id: \.self) { kind in
+                Button {
+                    Task { await store.convert(item, to: kind, keepOriginal: true) }
+                } label: {
+                    Label(kind.displayName, systemImage: kind.symbol)
+                }
+            }
+        }
+    }
+}
+
+struct ConvertMenu: View {
+    let item: TimelineItem
+
+    var body: some View {
+        Menu {
+            ConvertMenuItems(item: item)
+        } label: {
+            Label("Convert", systemImage: "arrow.triangle.2.circlepath")
+        }
+        .buttonStyle(.glass)
+        .help("Turn this into an event, reminder or note, keeping its text, time and options")
+    }
+}

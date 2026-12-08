@@ -83,3 +83,59 @@ extension CalendarService {
         return item
     }
 }
+
+// MARK: - Converting to and from other kinds
+
+extension CalendarService {
+    /// Content of a reminder (read-only lists can be converted from, too).
+    func content(ofReminder id: String) throws -> ConvertedContent {
+        guard let r = store.calendarItem(withIdentifier: id) as? EKReminder else {
+            throw CalendarEditError.reminderNotFound
+        }
+        let comps = r.dueDateComponents
+        let due = comps.flatMap { Calendar.current.date(from: $0) }
+            ?? r.startDateComponents.flatMap { Calendar.current.date(from: $0) }
+            ?? Calendar.current.startOfDay(for: Date())
+        var c = ConvertedContent(
+            title: r.title ?? "",
+            notes: r.notes,
+            start: due,
+            isAllDay: comps?.hour == nil,
+            location: r.location,
+            url: r.url,
+            containerName: r.calendar.title,
+            sourceKind: .reminder
+        )
+        c.isCompleted = r.isCompleted
+        c.reminderPriority = r.priority
+        c.alarms = (r.alarms ?? []).compactMap { $0.copy() as? EKAlarm }
+        c.recurrenceRules = (r.recurrenceRules ?? []).compactMap { $0.copy() as? EKRecurrenceRule }
+        return c
+    }
+
+    /// Creates a reminder from converted content in the writable list named
+    /// like its source (else the default list). Returns the reminder's TimelineItem id.
+    func createReminder(from c: ConvertedContent) throws -> String {
+        let list = store.calendars(for: .reminder)
+            .first { $0.title == c.containerName && $0.allowsContentModifications }
+            ?? store.defaultCalendarForNewReminders()
+            ?? store.calendars(for: .reminder).first(where: \.allowsContentModifications)
+        guard let list else { throw CalendarEditError.noReminderList }
+
+        let reminder = EKReminder(eventStore: store)
+        reminder.calendar = list
+        reminder.title = c.title
+        reminder.notes = c.notes
+        reminder.location = c.location
+        reminder.url = c.url
+        reminder.priority = c.reminderPriority
+        reminder.dueDateComponents = ItemConversion.dueComponents(
+            for: c.start, isAllDay: c.isAllDay, calendar: .current
+        )
+        reminder.alarms = c.alarms.isEmpty ? nil : c.alarms
+        reminder.recurrenceRules = c.recurrenceRules.isEmpty ? nil : c.recurrenceRules
+        reminder.isCompleted = c.isCompleted
+        try store.save(reminder, commit: true)
+        return "reminder:\(reminder.calendarItemIdentifier)"
+    }
+}

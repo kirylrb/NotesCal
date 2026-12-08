@@ -109,7 +109,7 @@ final class NotesService {
     /// Creates a note in the default account/folder and returns its id.
     func createNote(title: String, lines: [String]) async throws -> String {
         let html = "<h1>\(htmlEscape(title))</h1>"
-            + lines.map { "<div>\(htmlEscape($0))</div>" }.joined()
+            + lines.map { $0.isEmpty ? "<div><br></div>" : "<div>\(htmlEscape($0))</div>" }.joined()
             + "<div><br></div>"
         let d = try await run("""
         tell application "Notes"

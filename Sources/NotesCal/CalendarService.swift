@@ -6,6 +6,7 @@ enum CalendarEditError: LocalizedError {
     case noCalendar
     case readOnly
     case reminderNotFound
+    case noReminderList
 
     var errorDescription: String? {
         switch self {
@@ -15,6 +16,8 @@ enum CalendarEditError: LocalizedError {
             return "No calendar is available to create events."
         case .reminderNotFound:
             return "Could not find that reminder."
+        case .noReminderList:
+            return "No reminder list is available to create reminders."
         case .readOnly:
             return "That calendar or list is read-only, so it can't be changed."
         }
@@ -206,5 +209,54 @@ final class CalendarService {
             ($0.eventIdentifier ?? $0.calendarItemIdentifier) == sourceID
                 && abs($0.startDate.timeIntervalSince(occurrenceStart)) < 1
         }
+    }
+}
+
+// MARK: - Converting to and from other kinds
+
+extension CalendarService {
+    /// Content of one occurrence of an event. A repeating event's series isn't
+    /// carried over: only this occurrence is converted.
+    func content(ofEvent sourceID: String, occurrenceStart: Date) throws -> ConvertedContent {
+        guard let ev = findEvent(sourceID: sourceID, occurrenceStart: occurrenceStart) else {
+            throw CalendarEditError.notFound
+        }
+        return ConvertedContent(
+            title: ev.title ?? "",
+            notes: ev.notes,
+            start: ev.startDate,
+            end: ev.endDate,
+            isAllDay: ev.isAllDay,
+            location: ev.location,
+            url: ev.url,
+            alarms: (ev.alarms ?? []).compactMap { $0.copy() as? EKAlarm },
+            containerName: ev.calendar.title,
+            sourceKind: .event
+        )
+    }
+
+    /// Creates an event from converted content in the writable calendar named
+    /// like its source (else the default calendar). Returns the event's TimelineItem id.
+    func createEvent(from c: ConvertedContent) throws -> String {
+        let calendar = store.calendars(for: .event)
+            .first { $0.title == c.containerName && $0.allowsContentModifications }
+            ?? store.defaultCalendarForNewEvents
+            ?? store.calendars(for: .event).first(where: \.allowsContentModifications)
+        guard let calendar else { throw CalendarEditError.noCalendar }
+
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.title = c.title
+        event.notes = c.notes
+        event.location = c.location
+        event.url = c.url
+        event.isAllDay = c.isAllDay
+        event.startDate = c.start
+        event.endDate = ItemConversion.eventEnd(start: c.start, end: c.end, isAllDay: c.isAllDay)
+        event.alarms = c.alarms.isEmpty ? nil : c.alarms
+        event.recurrenceRules = c.recurrenceRules.isEmpty ? nil : c.recurrenceRules
+        try store.save(event, span: .futureEvents, commit: true)
+        let base = event.eventIdentifier ?? event.calendarItemIdentifier
+        return "event:\(base)@\(event.startDate.timeIntervalSince1970)"
     }
 }
