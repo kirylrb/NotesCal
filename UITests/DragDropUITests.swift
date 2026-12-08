@@ -61,27 +61,43 @@ final class App {
         root = UIElement(ax: AXUIElementCreateApplication(process.processIdentifier))
     }
 
-    var isFrontmost: Bool { (root.attribute(kAXFrontmostAttribute) as Bool?) ?? false }
+    var isFrontmost: Bool {
+        (root.attribute(kAXFrontmostAttribute) as Bool?) == true
+            || NSWorkspace.shared.frontmostApplication?.processIdentifier == process.processIdentifier
+    }
+
+    var window: UIElement? {
+        let ax: AXUIElement? = root.attribute(kAXMainWindowAttribute)
+            ?? (root.attribute(kAXWindowsAttribute) as [AXUIElement]?)?.first
+        return ax.map(UIElement.init)
+    }
 
     /// Makes the app frontmost and waits until it is. Without this the first
     /// mouse-down only activates the window (SwiftUI views don't accept first
-    /// mouse), so no drag starts. NSRunningApplication.activate() alone isn't
-    /// enough: since macOS 14 activation is cooperative, and a process with no
-    /// UI of its own (this runner, a CI agent) can't hand it over. Setting
-    /// AXFrontmost through the Accessibility API can.
+    /// mouse), so no drag starts. Since macOS 14 activation is cooperative: a
+    /// process with no UI of its own (this runner, a CI agent) can't hand it
+    /// over with NSRunningApplication.activate() or AXFrontmost, and on CI
+    /// neither works. A real click on the window's title bar always does, so
+    /// that's the fallback. (The app also activates itself in UI-test mode.)
     func activate() throws {
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(10)
         repeat {
+            if isFrontmost { return }
             NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
             AXUIElementSetAttributeValue(root.ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-            if let window: AXUIElement = root.attribute(kAXMainWindowAttribute)
-                ?? (root.attribute(kAXWindowsAttribute) as [AXUIElement]?)?.first {
-                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            if let window {
+                AXUIElementPerformAction(window.ax, kAXRaiseAction as CFString)
+                Mouse.pause(0.3)
+                // Top edge of the title bar: window chrome, clear of toolbar items.
+                if !isFrontmost, let f = window.frame {
+                    Mouse.click(at: CGPoint(x: f.midX, y: f.minY + 5))
+                }
             }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            if isFrontmost { return }
+            Mouse.pause(0.3)
         } while Date() < deadline
-        throw Failure(description: "NotesCal didn't become the frontmost app after 5s")
+        throw Failure(description: "NotesCal didn't become the frontmost app after 10s "
+            + "(frontmost: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none"), "
+            + "window: \(window?.frame.map { "\($0)" } ?? "none"))")
     }
 
     /// The row titled `title`, on whichever day it is now.
@@ -121,6 +137,12 @@ enum Mouse {
     static func post(_ type: CGEventType, at p: CGPoint) {
         CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?
             .post(tap: .cghidEventTap)
+    }
+
+    static func click(at p: CGPoint) {
+        post(.mouseMoved, at: p); pause(0.1)
+        post(.leftMouseDown, at: p); pause(0.05)
+        post(.leftMouseUp, at: p)
     }
 
     static func pause(_ seconds: TimeInterval) {

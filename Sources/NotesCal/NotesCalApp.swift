@@ -14,6 +14,11 @@ struct NotesCalApp: App {
                 .environmentObject(textAppearance)
                 .frame(minWidth: 980, minHeight: 600)
                 .task { await store.refresh() }
+                .onAppear {
+                    // UI tests run the bare executable, which macOS doesn't bring
+                    // to the front; drags only start in the active app.
+                    if Store.isUITest { NSApp.activate() }
+                }
         }
         .commands {
             CommandGroup(after: .newItem) {
