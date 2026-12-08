@@ -12,7 +12,7 @@ enum UITestFixtures {
             return cal.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
         }
         func note(_ id: String, _ title: String, _ date: Date) -> TimelineItem {
-            TimelineItem(id: "note:\(id)", kind: .note, sourceID: id, title: title, date: date,
+            TimelineItem(id: TimelineItem.noteID(id), kind: .note, sourceID: id, title: title, date: date,
                          container: folder, color: .notesFolder, detailText: "Fixture note for UI tests.")
         }
         return [

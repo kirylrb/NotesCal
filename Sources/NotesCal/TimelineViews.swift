@@ -156,13 +156,7 @@ private struct DayDropTarget: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
-                if store.dropTargetDay == day {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.accentColor.opacity(0.15))
-                        .padding(-4)
-                }
-            }
+            .dropHighlight(store.dropTargetDay == day, outset: 4)
             .onDrop(of: [.utf8PlainText], delegate: DayDropDelegate(store: store, day: day, row: row))
     }
 }
@@ -260,14 +254,6 @@ struct RowView: View {
         }
     }
 
-    private var containerSymbol: String {
-        switch item.kind {
-        case .event: return "calendar"
-        case .reminder: return "list.bullet"
-        case .note: return "note.text"
-        }
-    }
-
     /// First line of an event's or reminder's notes, like Todoist's description line.
     private var descriptionLine: String? {
         guard item.kind != .note,
@@ -306,7 +292,7 @@ struct RowView: View {
             Label {
                 Text(item.container).lineLimit(1)
             } icon: {
-                Image(systemName: containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
+                Image(systemName: item.kind.containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
             }
             .font(.caption)
             .foregroundStyle(.secondary)

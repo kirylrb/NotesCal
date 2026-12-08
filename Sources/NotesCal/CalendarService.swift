@@ -37,16 +37,15 @@ final class CalendarService {
     }
 
     /// Calendars available to toggle in the sidebar (de-duplicated by title).
-    func sources() -> [SourceInfo] {
+    func sources() -> [SourceInfo] { sources(for: .event, keyPrefix: "cal:") }
+
+    /// Calendars or reminder lists as sidebar toggles, sorted and de-duplicated by title.
+    func sources(for type: EKEntityType, keyPrefix: String) -> [SourceInfo] {
         var seen = Set<String>()
-        var result: [SourceInfo] = []
-        for cal in store.calendars(for: .event) {
-            let key = "cal:" + cal.title
-            if seen.insert(key).inserted {
-                result.append(SourceInfo(key: key, name: cal.title, color: Color(cgColor: cal.cgColor)))
-            }
-        }
-        return result.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return store.calendars(for: type)
+            .filter { seen.insert($0.title).inserted }
+            .map { SourceInfo(key: keyPrefix + $0.title, name: $0.title, color: Color(cgColor: $0.cgColor)) }
+            .sorted(byName: \.name)
     }
 
     /// Writable calendars for the create-event picker.
@@ -54,7 +53,7 @@ final class CalendarService {
         store.calendars(for: .event)
             .filter(\.allowsContentModifications)
             .map { (title: $0.title, identifier: $0.calendarIdentifier) }
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            .sorted(byName: \.title)
     }
 
     func defaultCalendarIdentifier() -> String? {
@@ -64,76 +63,64 @@ final class CalendarService {
 
     func events(from start: Date, to end: Date) -> [TimelineItem] {
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
-        return store.events(matching: predicate).map { ev in
-            let base = ev.eventIdentifier ?? ev.calendarItemIdentifier
-            return TimelineItem(
-                // Recurring events share an eventIdentifier, so add the start time.
-                id: "event:\(base)@\(ev.startDate.timeIntervalSince1970)",
-                kind: .event,
-                sourceID: base,
-                title: ev.title ?? "(No title)",
-                date: ev.startDate,
-                endDate: ev.endDate,
-                isAllDay: ev.isAllDay,
-                isRecurring: ev.hasRecurrenceRules,
-                container: ev.calendar.title,
-                color: Color(cgColor: ev.calendar.cgColor),
-                location: ev.location,
-                detailText: ev.notes,
-                url: ev.url
-            )
-        }
+        return store.events(matching: predicate).map(Self.item(for:))
     }
 
-    /// Creates a new event and returns its TimelineItem id fields.
+    private static func item(for ev: EKEvent) -> TimelineItem {
+        let base = ev.eventIdentifier ?? ev.calendarItemIdentifier
+        return TimelineItem(
+            id: TimelineItem.eventID(base, start: ev.startDate),
+            kind: .event,
+            sourceID: base,
+            title: ev.title ?? "(No title)",
+            date: ev.startDate,
+            endDate: ev.endDate,
+            isAllDay: ev.isAllDay,
+            isRecurring: ev.hasRecurrenceRules,
+            container: ev.calendar.title,
+            color: Color(cgColor: ev.calendar.cgColor),
+            location: ev.location,
+            detailText: ev.notes,
+            url: ev.url
+        )
+    }
+
+    /// Where a new event or reminder goes: the calendar or list with this
+    /// identifier, else the one named `name`, else `fallback`, else any
+    /// writable one. Read-only calendars and lists are skipped.
+    func writableCalendar(
+        for type: EKEntityType, identifier: String? = nil, named name: String?, fallback: EKCalendar?
+    ) -> EKCalendar? {
+        let writable = store.calendars(for: type).filter(\.allowsContentModifications)
+        return writable.first { $0.calendarIdentifier == identifier }
+            ?? writable.first { $0.title == name }
+            ?? fallback
+            ?? writable.first
+    }
+
+    /// Creates an event (with its text, time, location, link, alarms and repeat
+    /// rules) in the calendar with `calendarIdentifier`, else the writable
+    /// calendar named like the content's source, else the default calendar.
     @discardableResult
-    func createEvent(
-        title: String,
-        location: String?,
-        notes: String?,
-        start: Date,
-        end: Date,
-        isAllDay: Bool,
-        calendarIdentifier: String?
-    ) throws -> TimelineItem {
-        let calendar: EKCalendar
-        if let id = calendarIdentifier,
-           let match = store.calendar(withIdentifier: id),
-           match.allowsContentModifications {
-            calendar = match
-        } else if let def = store.defaultCalendarForNewEvents {
-            calendar = def
-        } else if let first = store.calendars(for: .event).first(where: \.allowsContentModifications) {
-            calendar = first
-        } else {
-            throw CalendarEditError.noCalendar
-        }
+    func createEvent(from c: ConvertedContent, calendarIdentifier: String? = nil) throws -> TimelineItem {
+        guard let calendar = writableCalendar(
+            for: .event, identifier: calendarIdentifier, named: c.containerName,
+            fallback: store.defaultCalendarForNewEvents
+        ) else { throw CalendarEditError.noCalendar }
 
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
-        event.title = title
-        event.location = location
-        event.notes = notes
-        event.startDate = start
-        event.endDate = end
-        event.isAllDay = isAllDay
-        try store.save(event, span: .thisEvent, commit: true)
-
-        let base = event.eventIdentifier ?? event.calendarItemIdentifier
-        return TimelineItem(
-            id: "event:\(base)@\(event.startDate.timeIntervalSince1970)",
-            kind: .event,
-            sourceID: base,
-            title: event.title ?? "(No title)",
-            date: event.startDate,
-            endDate: event.endDate,
-            isAllDay: event.isAllDay,
-            container: calendar.title,
-            color: Color(cgColor: calendar.cgColor),
-            location: event.location,
-            detailText: event.notes,
-            url: event.url
-        )
+        event.title = c.title
+        event.notes = c.notes
+        event.location = c.location
+        event.url = c.url
+        event.isAllDay = c.isAllDay
+        event.startDate = c.start
+        event.endDate = ItemConversion.eventEnd(start: c.start, end: c.end, isAllDay: c.isAllDay)
+        event.alarms = c.alarms.isEmpty ? nil : c.alarms
+        event.recurrenceRules = c.recurrenceRules.isEmpty ? nil : c.recurrenceRules
+        try store.save(event, span: .futureEvents, commit: true)
+        return Self.item(for: event)
     }
 
     /// Identifier of the writable calendar with this exact title, creating it
@@ -240,30 +227,5 @@ extension CalendarService {
     func deleteEvent(identifier: String) throws {
         guard let event = store.event(withIdentifier: identifier) else { return }
         try store.remove(event, span: .thisEvent, commit: true)
-    }
-
-    /// Creates an event from converted content in the writable calendar named
-    /// like its source (else the default calendar). Returns the event's TimelineItem id.
-    func createEvent(from c: ConvertedContent) throws -> String {
-        let calendar = store.calendars(for: .event)
-            .first { $0.title == c.containerName && $0.allowsContentModifications }
-            ?? store.defaultCalendarForNewEvents
-            ?? store.calendars(for: .event).first(where: \.allowsContentModifications)
-        guard let calendar else { throw CalendarEditError.noCalendar }
-
-        let event = EKEvent(eventStore: store)
-        event.calendar = calendar
-        event.title = c.title
-        event.notes = c.notes
-        event.location = c.location
-        event.url = c.url
-        event.isAllDay = c.isAllDay
-        event.startDate = c.start
-        event.endDate = ItemConversion.eventEnd(start: c.start, end: c.end, isAllDay: c.isAllDay)
-        event.alarms = c.alarms.isEmpty ? nil : c.alarms
-        event.recurrenceRules = c.recurrenceRules.isEmpty ? nil : c.recurrenceRules
-        try store.save(event, span: .futureEvents, commit: true)
-        let base = event.eventIdentifier ?? event.calendarItemIdentifier
-        return "event:\(base)@\(event.startDate.timeIntervalSince1970)"
     }
 }

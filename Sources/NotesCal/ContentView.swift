@@ -92,11 +92,7 @@ struct ContentView: View {
             }
         } message: {
             if let item = store.itemPendingDelete {
-                switch item.kind {
-                case .event: Text("This removes the event from Calendar.")
-                case .reminder: Text("This deletes the reminder from Reminders.")
-                case .note: Text("This deletes the note from Notes.")
-                }
+                Text(item.kind.deleteMessage)
             }
         }
     }

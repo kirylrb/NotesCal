@@ -5,14 +5,12 @@ import SwiftUI
 final class TextAppearance: ObservableObject {
     private static let key = "notescal.bodyFontSize"
     private static let defaultSize: CGFloat = 14
-    private static let minSize: CGFloat = 9
-    private static let maxSize: CGFloat = 28
+    private static let sizeRange: ClosedRange<CGFloat> = 9...28
 
     @Published private(set) var bodyFontSize: CGFloat
 
     init() {
-        let saved = UserDefaults.standard.object(forKey: Self.key) as? Double
-        bodyFontSize = saved.map { CGFloat($0) } ?? Self.defaultSize
+        bodyFontSize = CGFloat(UserDefaults.standard.value(forKey: Self.key, default: Double(Self.defaultSize)))
     }
 
     func increase() {
@@ -28,7 +26,7 @@ final class TextAppearance: ObservableObject {
     }
 
     private func setSize(_ value: CGFloat) {
-        let next = min(max(value, Self.minSize), Self.maxSize)
+        let next = value.clamped(to: Self.sizeRange)
         guard next != bodyFontSize else { return }
         bodyFontSize = next
         UserDefaults.standard.set(Double(next), forKey: Self.key)

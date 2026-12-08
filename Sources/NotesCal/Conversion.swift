@@ -143,10 +143,10 @@ enum ItemConversion {
     }
 
     /// Body of a note made with "New note for this event", without the
-    /// When/Where/Calendar lines it started with.
+    /// When/Where/Calendar/Link lines it started with.
     static func strippingEventNoteHeader(_ body: String) -> String {
         var lines = body.components(separatedBy: .newlines)
-        let prefixes = ["When: ", "Where: ", "Calendar: "]
+        let prefixes = ["When: ", "Where: ", "Calendar: ", "Link: "]
         while let first = lines.first {
             let t = first.trimmingCharacters(in: .whitespaces)
             guard t.isEmpty || prefixes.contains(where: t.hasPrefix) else { break }
@@ -173,23 +173,5 @@ enum ItemConversion {
         copy.end = s.end.flatMap { calendar.date(byAdding: .day, value: days, to: $0) }
         copy.alarmDates = s.alarmDates.compactMap { calendar.date(byAdding: .day, value: days, to: $0) }
         return copy
-    }
-}
-
-extension ItemKind {
-    var displayName: String {
-        switch self {
-        case .event: return "Event"
-        case .note: return "Note"
-        case .reminder: return "Reminder"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .event: return "calendar"
-        case .note: return "note.text"
-        case .reminder: return "checklist"
-        }
     }
 }

@@ -89,7 +89,7 @@ final class NotesService {
         let split = TimelineLogic.splitSmartFolders(rows)
         let notes = split.notes.map { row in
             TimelineItem(
-                id: "note:\(row.id)",
+                id: TimelineItem.noteID(row.id),
                 kind: .note,
                 sourceID: row.id,
                 title: row.title.isEmpty ? "Untitled note" : row.title,
@@ -157,6 +157,10 @@ final class NotesService {
 
         let html = (try? await htmlBody(ofNoteID: id)) ?? ""
         var blocks: [NoteBlock] = []
+        func appendText(ofHTML part: String) {
+            let plain = Self.htmlToPlain(part)
+            if !plain.isEmpty { blocks.append(.text(plain)) }
+        }
         var usedHashes = Set<String>()
         var inlineIndex = 0
 
@@ -171,9 +175,7 @@ final class NotesService {
         for match in matches {
             // Text before this image.
             if match.range.location > cursor {
-                let pre = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
-                let plain = Self.htmlToPlain(pre)
-                if !plain.isEmpty { blocks.append(.text(plain)) }
+                appendText(ofHTML: ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor)))
             }
             guard match.numberOfRanges >= 3 else {
                 cursor = match.range.location + match.range.length
@@ -203,13 +205,10 @@ final class NotesService {
 
         // Trailing text after last image.
         if cursor < ns.length {
-            let tail = ns.substring(from: cursor)
-            let plain = Self.htmlToPlain(tail)
-            if !plain.isEmpty { blocks.append(.text(plain)) }
+            appendText(ofHTML: ns.substring(from: cursor))
         } else if matches.isEmpty {
             // No inline images — single text block from plaintext conversion of full HTML.
-            let plain = Self.htmlToPlain(html)
-            if !plain.isEmpty { blocks.append(.text(plain)) }
+            appendText(ofHTML: html)
         }
 
         // Attachments that never appeared inline (e.g. non-embedded files).

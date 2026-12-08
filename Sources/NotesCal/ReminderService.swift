@@ -13,16 +13,7 @@ extension CalendarService {
     }
 
     /// Reminder lists for the sidebar (de-duplicated by title).
-    func reminderSources() -> [SourceInfo] {
-        var seen = Set<String>()
-        return store.calendars(for: .reminder)
-            .compactMap { list -> SourceInfo? in
-                let key = "rem:" + list.title
-                guard seen.insert(key).inserted else { return nil }
-                return SourceInfo(key: key, name: list.title, color: Color(cgColor: list.cgColor))
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
+    func reminderSources() -> [SourceInfo] { sources(for: .reminder, keyPrefix: "rem:") }
 
     /// Reminders (done or not) whose due date falls in the window.
     /// Reminders without a due date have no place on the timeline and are skipped.
@@ -62,7 +53,7 @@ extension CalendarService {
         guard let comps = reminder.dueDateComponents,
               let due = Calendar.current.date(from: comps) else { return nil }
         var item = TimelineItem(
-            id: "reminder:\(reminder.calendarItemIdentifier)",
+            id: TimelineItem.reminderID(reminder.calendarItemIdentifier),
             kind: .reminder,
             sourceID: reminder.calendarItemIdentifier,
             title: reminder.title ?? "(No title)",
@@ -110,11 +101,9 @@ extension CalendarService {
     /// Creates a reminder from converted content in the writable list named
     /// like its source (else the default list). Returns the reminder's TimelineItem id.
     func createReminder(from c: ConvertedContent) throws -> String {
-        let list = store.calendars(for: .reminder)
-            .first { $0.title == c.containerName && $0.allowsContentModifications }
-            ?? store.defaultCalendarForNewReminders()
-            ?? store.calendars(for: .reminder).first(where: \.allowsContentModifications)
-        guard let list else { throw CalendarEditError.noReminderList }
+        guard let list = writableCalendar(
+            for: .reminder, named: c.containerName, fallback: store.defaultCalendarForNewReminders()
+        ) else { throw CalendarEditError.noReminderList }
 
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = list
@@ -130,6 +119,6 @@ extension CalendarService {
         reminder.recurrenceRules = c.recurrenceRules.isEmpty ? nil : c.recurrenceRules
         reminder.isCompleted = c.isCompleted
         try store.save(reminder, commit: true)
-        return "reminder:\(reminder.calendarItemIdentifier)"
+        return TimelineItem.reminderID(reminder.calendarItemIdentifier)
     }
 }

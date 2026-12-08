@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 extension String {
     /// Trimmed; `nil` when empty after trimming.
@@ -9,5 +9,48 @@ extension String {
 
     var trimmed: String {
         trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+extension Sequence {
+    /// Sorted by a name, as Finder sorts: case-insensitive, locale-aware.
+    func sorted(byName name: (Element) -> String) -> [Element] {
+        sorted { name($0).localizedCaseInsensitiveCompare(name($1)) == .orderedAscending }
+    }
+}
+
+extension UserDefaults {
+    /// The stored value, or `fallback` when there is none (or it has another type).
+    func value<T>(forKey key: String, default fallback: T) -> T {
+        object(forKey: key) as? T ?? fallback
+    }
+
+    /// A Codable value stored as JSON data.
+    func decoded<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    func setEncoded<T: Encodable>(_ value: T, forKey key: String) {
+        set(try? JSONEncoder().encode(value), forKey: key)
+    }
+}
+
+extension View {
+    /// Accent-tinted rounded highlight behind a drop target while a drag is over it.
+    /// Drawn `outset` points outside the view so its content doesn't shift.
+    func dropHighlight(_ isOn: Bool, outset: CGFloat) -> some View {
+        background {
+            if isOn {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor.opacity(0.15))
+                    .padding(-outset)
+            }
+        }
+    }
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
     }
 }

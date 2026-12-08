@@ -2,16 +2,51 @@ import SwiftUI
 
 enum ItemKind: String, Hashable {
     case event, note, reminder
+
+    var displayName: String {
+        switch self {
+        case .event: return "Event"
+        case .note: return "Note"
+        case .reminder: return "Reminder"
+        }
+    }
+
+    /// Symbol for the kind itself (menus).
+    var symbol: String {
+        switch self {
+        case .event: return "calendar"
+        case .note: return "note.text"
+        case .reminder: return "checklist"
+        }
+    }
+
+    /// Symbol for the calendar, list or folder an item lives in (rows).
+    var containerSymbol: String {
+        switch self {
+        case .event: return "calendar"
+        case .reminder: return "list.bullet"
+        case .note: return "note.text"
+        }
+    }
+
+    /// What deleting an item of this kind does, for the confirmation dialog.
+    var deleteMessage: String {
+        switch self {
+        case .event: return "This removes the event from Calendar."
+        case .reminder: return "This deletes the reminder from Reminders."
+        case .note: return "This deletes the note from Notes."
+        }
+    }
 }
 
 /// One row in the unified timeline: a calendar event, a note or a reminder.
 /// `date` is the event's start, the note's last-modified time, or the reminder's due date.
 struct TimelineItem: Identifiable, Hashable {
-    let id: String            // "event:<id>@<start>" or "note:<id>"
+    let id: String            // see `eventID`, `reminderID`, `noteID`
     let kind: ItemKind
     let sourceID: String      // EKEvent.eventIdentifier or Notes note id
     let title: String
-    let date: Date
+    var date: Date
     var endDate: Date? = nil
     var isAllDay = false
     /// Events only: part of a repeating series.
@@ -106,6 +141,13 @@ enum NotePriority: Int, CaseIterable, Codable, Identifiable, Hashable {
 }
 
 extension TimelineItem {
+    /// Timeline ids. Recurring events share a source id, so events add their start.
+    static func eventID(_ sourceID: String, start: Date) -> String {
+        "event:\(sourceID)@\(start.timeIntervalSince1970)"
+    }
+    static func reminderID(_ sourceID: String) -> String { "reminder:\(sourceID)" }
+    static func noteID(_ sourceID: String) -> String { "note:\(sourceID)" }
+
     /// Events only: true once the event's end (or start, if it has no end) is in the past.
     var hasEnded: Bool { hasEnded(at: Date()) }
 
@@ -113,14 +155,10 @@ extension TimelineItem {
         kind == .event && (endDate ?? date) <= now
     }
 
-    /// Copy with a different date (TimelineItem.date is immutable).
+    /// Copy with a different date (and the real one it replaces, for notes).
     func withDate(_ date: Date, originalDate: Date?) -> TimelineItem {
-        var copy = TimelineItem(
-            id: id, kind: kind, sourceID: sourceID, title: title, date: date,
-            endDate: endDate, isAllDay: isAllDay, isRecurring: isRecurring,
-            isCompleted: isCompleted, container: container, color: color,
-            location: location, detailText: detailText, url: url
-        )
+        var copy = self
+        copy.date = date
         copy.originalDate = originalDate
         return copy
     }
