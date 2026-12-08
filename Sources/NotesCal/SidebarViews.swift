@@ -111,7 +111,8 @@ struct ColoredCheckboxStyle: ToggleStyle {
 
 /// A priority calendar ("Do first", …). Its switch hides the calendar's events
 /// and notes with that priority. Drop a note here to make it an event in this
-/// calendar; drag the row onto a note to give the note this priority.
+/// calendar, or an event to move it here; drag the row onto a note or event to
+/// give it this priority.
 struct PriorityCalendarRow: View {
     @EnvironmentObject var store: Store
     let source: SourceInfo
@@ -122,7 +123,7 @@ struct PriorityCalendarRow: View {
             // Highlight drawn outside the row so the checkbox lines up with
             // the other calendars.
             .dropHighlight(store.dropTargetPriority == priority, outset: 3)
-            .help("Drop a note here to make it an event in “\(priority.title)”. Drag this onto a note to give it this priority.")
+            .help("Drop a note or event here to put it in “\(priority.title)”. Drag this onto a note or event to give it this priority.")
             .onDrag {
                 store.draggedItemID = nil
                 return NSItemProvider(object: Store.dragPayload(for: priority) as NSString)

@@ -631,12 +631,38 @@ final class Store: ObservableObject {
         return .schedule
     }
 
+    /// An event's priority: the priority calendar it's in, if any.
+    func eventPriority(for item: TimelineItem) -> NotePriority? {
+        guard item.kind == .event else { return nil }
+        return NotePriority.allCases.first { $0.title == item.container }
+    }
+
+    /// Gives a note or an event a priority; reminders have none here.
+    func setPriority(_ priority: NotePriority, for item: TimelineItem) {
+        switch item.kind {
+        case .note: setNotePriority(priority, for: item)
+        case .event: Task { await moveEvent(item, toPriority: priority) }
+        case .reminder: break
+        }
+    }
+
     /// Sets a note's priority and immediately puts it on the calendar named
     /// after that priority (see `convertToEvent`).
-    func setNotePriority(_ priority: NotePriority, for item: TimelineItem) {
-        guard item.kind == .note else { return }
+    private func setNotePriority(_ priority: NotePriority, for item: TimelineItem) {
         storePriority(priority, for: item)
         Task { await convertToEvent(item) }
+    }
+
+    /// Moves an event (a repeating one with all its occurrences) to the
+    /// calendar named after the priority.
+    private func moveEvent(_ event: TimelineItem, toPriority p: NotePriority) async {
+        guard await hasCalendarAccess() else { return }
+        await applyChange(to: .event) {
+            guard try calendarService.moveEvent(identifier: event.sourceID, toCalendar: priorityCalendarID(p)) else {
+                throw CalendarEditError.notFound
+            }
+        }
+        select(event.id, sourceID: event.sourceID)
     }
 
     private func storePriority(_ priority: NotePriority, for item: TimelineItem) {
@@ -694,14 +720,15 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Notes dropped on a sidebar priority calendar become events in that priority's calendar.
+    /// Notes dropped on a sidebar priority calendar become events in that
+    /// priority's calendar; events dropped there move to it.
     func handlePriorityDrop(_ payloads: [String], onto p: NotePriority) -> Bool {
         dropTargetPriority = nil
         let items = payloads
             .compactMap { TimelineLogic.itemID(fromDragPayload: $0).flatMap(item(withID:)) }
-            .filter { $0.kind == .note }
+            .filter { $0.kind != .reminder }
         guard !items.isEmpty else { return false }
-        for note in items { setNotePriority(p, for: note) }
+        for item in items { setPriority(p, for: item) }
         return true
     }
 
@@ -730,14 +757,14 @@ final class Store: ObservableObject {
     }
 
     /// Handles a drop onto a timeline day (or onto a row in it). Timeline rows
-    /// move to that day; a priority calendar dropped on a note row sets the
-    /// note's priority. Returns false for foreign drags.
+    /// move to that day; a priority calendar dropped on a note or event row
+    /// sets its priority. Returns false for foreign drags.
     func handleDrop(_ payloads: [String], onto day: Date, row: TimelineItem? = nil) -> Bool {
         dropTargetCounts = [:]
         dropTargetDay = nil
         if let priority = payloads.lazy.compactMap(TimelineLogic.priority(fromDragPayload:)).first {
-            guard let row, row.kind == .note else { return false }
-            setNotePriority(priority, for: row)
+            guard let row, row.kind != .reminder else { return false }
+            setPriority(priority, for: row)
             return true
         }
         let items = payloads.compactMap { TimelineLogic.itemID(fromDragPayload: $0).flatMap(item(withID:)) }

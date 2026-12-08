@@ -114,15 +114,23 @@ private struct DoneLabel: View {
     }
 }
 
-/// The action row: the kind's own buttons, then Convert and Delete.
-private struct DetailActions<Leading: View>: View {
+/// The action row, in the same order for every kind: Open in its app, the
+/// kind's own buttons, Priority (notes and events), Convert, Delete.
+private struct DetailActions<Extras: View>: View {
     @EnvironmentObject var store: Store
     let item: TimelineItem
-    @ViewBuilder let leading: Leading
+    @ViewBuilder let extras: Extras
+
+    init(item: TimelineItem, @ViewBuilder extras: () -> Extras = { EmptyView() }) {
+        self.item = item
+        self.extras = extras()
+    }
 
     var body: some View {
         HStack {
-            leading
+            openButton
+            extras
+            priorityMenu
             ConvertMenu(item: item)
             Button("Delete", role: .destructive) {
                 store.requestDelete(item)
@@ -130,18 +138,36 @@ private struct DetailActions<Leading: View>: View {
             .buttonStyle(.glass)
         }
     }
-}
 
-/// "Open in Calendar/Reminders/Notes": the prominent button of each detail view.
-private struct OpenInAppButton: View {
-    let title: String
-    let help: String
-    let action: () -> Void
+    /// "Open in Calendar/Reminders/Notes": the prominent button.
+    private var openButton: some View {
+        let (title, help): (String, String) = switch item.kind {
+        case .event: ("Open in Calendar", "Edit this event in Calendar")
+        case .reminder: ("Open in Reminders", "Edit this reminder in Reminders")
+        case .note: ("Open in Notes", "Edit this note in Notes")
+        }
+        return Button(title) {
+            switch item.kind {
+            case .event: store.openInCalendar(item)
+            case .reminder: store.openInReminders(sourceID: item.sourceID)
+            case .note: store.openInNotes(item)
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .help(help)
+    }
 
-    var body: some View {
-        Button(title, action: action)
-            .buttonStyle(.glassProminent)
-            .help(help)
+    @ViewBuilder private var priorityMenu: some View {
+        switch item.kind {
+        case .event:
+            PriorityMenu(item: item, current: store.eventPriority(for: item))
+                .help("Priority: moves the event to that priority's calendar")
+        case .note:
+            PriorityMenu(item: item, current: store.notePriority(for: item))
+                .help("Priority")
+        case .reminder:
+            EmptyView()
+        }
     }
 }
 
@@ -181,9 +207,6 @@ struct EventDetail: View {
             RelatedList(title: "Related notes", items: store.relatedNotes(for: item))
 
             DetailActions(item: item) {
-                OpenInAppButton(title: "Open in Calendar", help: "Edit this event in Calendar") {
-                    store.openInCalendar(item)
-                }
                 Button("New note for this event") {
                     Task { await store.createNote(for: item) }
                 }
@@ -211,11 +234,7 @@ struct ReminderDetail: View {
             LinkAndNotes(item: item)
 
             Divider()
-            DetailActions(item: item) {
-                OpenInAppButton(title: "Open in Reminders", help: "Edit this reminder in Reminders") {
-                    store.openInReminders(sourceID: item.sourceID)
-                }
-            }
+            DetailActions(item: item)
         }
     }
 }
@@ -226,7 +245,6 @@ struct NoteDetail: View {
     // Avoids @State (a macro that needs the full Xcode toolchain with some SDKs).
     @StateObject private var loader = NoteBodyLoader()
 
-    private var priority: NotePriority { store.notePriority(for: item) }
     private var isCompleted: Bool { store.isNoteCompleted(item) }
 
     var body: some View {
@@ -280,39 +298,48 @@ struct NoteDetail: View {
                     )
                 }
                 .buttonStyle(.glass)
-
-                Menu {
-                    ForEach(NotePriority.allCases) { p in
-                        Button {
-                            store.setNotePriority(p, for: item)
-                        } label: {
-                            HStack {
-                                PriorityDot(priority: p)
-                                Text(p.title)
-                                if priority == p {
-                                    Spacer()
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        PriorityDot(priority: priority)
-                        Text(priority.title)
-                    }
-                }
-                .buttonStyle(.glass)
-                .help("Priority")
-
-                OpenInAppButton(title: "Open in Notes", help: "Edit this note in Notes") {
-                    store.openInNotes(item)
-                }
             }
         }
         .task(id: "\(item.id)-\(store.contentRevision)") {
             await loader.load(item, using: store)
         }
+    }
+}
+
+/// Priority picker of the note and event detail views. `current` is nil for
+/// an event outside the priority calendars.
+private struct PriorityMenu: View {
+    @EnvironmentObject var store: Store
+    let item: TimelineItem
+    let current: NotePriority?
+
+    var body: some View {
+        Menu {
+            ForEach(NotePriority.allCases) { p in
+                Button {
+                    store.setPriority(p, for: item)
+                } label: {
+                    HStack {
+                        PriorityDot(priority: p)
+                        Text(p.title)
+                        if current == p {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let current {
+                    PriorityDot(priority: current)
+                    Text(current.title)
+                } else {
+                    Text("Priority")
+                }
+            }
+        }
+        .buttonStyle(.glass)
     }
 }
 

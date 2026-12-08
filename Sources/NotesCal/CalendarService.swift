@@ -131,7 +131,8 @@ final class CalendarService {
         return calendar.calendarIdentifier
     }
 
-    /// Moves an event to another calendar. Returns false when the event no longer exists.
+    /// Moves an event, with all its occurrences, to another calendar. Returns
+    /// false when the event no longer exists.
     func moveEvent(identifier: String, toCalendar calendarID: String) throws -> Bool {
         guard let event = store.event(withIdentifier: identifier) else { return false }
         guard let calendar = store.calendar(withIdentifier: calendarID) else {
@@ -139,7 +140,7 @@ final class CalendarService {
         }
         if event.calendar.calendarIdentifier != calendarID {
             event.calendar = calendar
-            try store.save(event, span: .thisEvent, commit: true)
+            try store.save(event, span: .futureEvents, commit: true)
         }
         return true
     }
