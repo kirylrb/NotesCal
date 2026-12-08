@@ -316,17 +316,31 @@ struct RowView: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        // The checkbox, reminder bell or event bar sits centered on the whole
+        // text block; the list/calendar/folder stays on the title's line.
+        HStack(alignment: .center, spacing: 10) {
             leading
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.system(size: textAppearance.bodyFontSize))
-                    .lineLimit(2)
-                    .strikethrough(isDone, color: .secondary)
-                    .foregroundStyle(isDone ? .secondary : .primary)
-                    .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.title)
+                        .font(.system(size: textAppearance.bodyFontSize))
+                        .lineLimit(2)
+                        .strikethrough(isDone, color: .secondary)
+                        .foregroundStyle(isDone ? .secondary : .primary)
+                        .help(item.originalDate.map { "Moved in NotesCal. Last edited " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+
+                    Spacer(minLength: 8)
+
+                    Label {
+                        Text(item.container).lineLimit(1)
+                    } icon: {
+                        Image(systemName: item.kind.containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
+                    }
+                    .scaledFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .labelStyle(.titleAndIcon)
+                }
 
                 if let descriptionLine {
                     Text(descriptionLine)
@@ -337,17 +351,6 @@ struct RowView: View {
 
                 meta
             }
-
-            Spacer(minLength: 8)
-
-            Label {
-                Text(item.container).lineLimit(1)
-            } icon: {
-                Image(systemName: item.kind.containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
-            }
-            .scaledFont(.caption)
-            .foregroundStyle(.secondary)
-            .labelStyle(.titleAndIcon)
         }
         .padding(.vertical, 5)
         .opacity(isDone ? 0.75 : 1)
