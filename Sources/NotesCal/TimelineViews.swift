@@ -138,14 +138,14 @@ private struct DayHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(name)
-                    .font(.headline)
+                    .scaledFont(.headline)
                     .foregroundStyle(isTargeted || isToday ? Color.accentColor : .primary)
                 Text(day.formatted(.dateTime.day().month(.abbreviated)))
-                    .font(.subheadline)
+                    .scaledFont(.subheadline)
                     .foregroundStyle(isToday ? Color.accentColor.opacity(0.8) : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .font(.caption.monospacedDigit())
+                        .scaledFont(.caption, monospacedDigit: true)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -240,6 +240,7 @@ extension View {
 struct RowView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var textAppearance: TextAppearance
+    @Environment(\.textScale) private var scale
     let item: TimelineItem
 
     private var isDone: Bool { store.isDone(item) }
@@ -304,7 +305,7 @@ struct RowView: View {
 
                 if let descriptionLine {
                     Text(descriptionLine)
-                        .font(.callout)
+                        .scaledFont(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -319,7 +320,7 @@ struct RowView: View {
             } icon: {
                 Image(systemName: item.kind.containerSymbol).foregroundStyle(item.kind == .note ? Color.notesFolder : item.color)
             }
-            .font(.caption)
+            .scaledFont(.caption)
             .foregroundStyle(.secondary)
             .labelStyle(.titleAndIcon)
         }
@@ -341,7 +342,7 @@ struct RowView: View {
             Button {
                 store.toggleNoteCompleted(item)
             } label: {
-                TodoCircle(isOn: isDone, color: tint)
+                TodoCircle(isOn: isDone, color: tint, size: 18 * scale)
             }
             .buttonStyle(.plain)
             .help(store.notePriority(for: item).title)
@@ -349,17 +350,17 @@ struct RowView: View {
         case .reminder:
             // Not a checkbox: reminders are checked off in Reminders, not here.
             Image(systemName: "bell.fill")
-                .font(.system(size: 13))
+                .scaledFont(size: 13)
                 .foregroundStyle(tint.opacity(isDone ? 0.4 : 1))
-                .frame(width: 18, height: 18)
+                .frame(width: 18 * scale, height: 18 * scale)
                 .help(isDone ? "Done in Reminders" : item.container)
                 .accessibilityLabel(isDone ? "Reminder, done" : "Reminder")
         case .event:
             // Events aren't tasks: a calendar-colored bar, like calendar items in Todoist.
             Capsule()
                 .fill(tint.opacity(isDone ? 0.4 : 1))
-                .frame(width: 4, height: 18)
-                .frame(width: 18)
+                .frame(width: 4, height: 18 * scale)
+                .frame(width: 18 * scale)
                 .help(isDone ? "Done (event has ended)" : item.container)
         }
     }
@@ -384,7 +385,7 @@ struct RowView: View {
                     .foregroundStyle(tint)
             }
         }
-        .font(.caption)
+        .scaledFont(.caption)
         .foregroundStyle(.secondary)
         .labelStyle(.titleAndIcon)
         .imageScale(.small)

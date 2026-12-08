@@ -34,7 +34,7 @@ struct RelatedList: View {
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.headline)
+                Text(title).scaledFont(.headline)
                 ForEach(items) { related in
                     Button {
                         store.selection = related.id
@@ -191,7 +191,7 @@ struct EventDetail: View {
     var body: some View {
         DetailPage {
             ContainerHeader(item: item)
-            Text(item.title).font(.largeTitle.bold())
+            Text(item.title).scaledFont(.largeTitle, weight: .bold)
             Label(whenText, systemImage: "clock")
             if item.isRecurring {
                 Label("Repeating event", systemImage: "repeat")
@@ -227,7 +227,7 @@ struct ReminderDetail: View {
     var body: some View {
         DetailPage {
             ContainerHeader(item: item)
-            Text(item.title).font(.largeTitle.bold())
+            Text(item.title).scaledFont(.largeTitle, weight: .bold)
                 .strikethrough(item.isCompleted)
             Label("Due " + dueText, systemImage: "bell")
             if item.isCompleted { DoneLabel() }
@@ -250,7 +250,7 @@ struct NoteDetail: View {
     var body: some View {
         DetailPage {
             Label(item.container, systemImage: "folder").foregroundStyle(.secondary)
-            Text(item.title).font(.largeTitle.bold())
+            Text(item.title).scaledFont(.largeTitle, weight: .bold)
             if let real = item.originalDate {
                 HStack(spacing: 8) {
                     Label(

@@ -71,6 +71,7 @@ struct ColoredCheckboxStyle: ToggleStyle {
     /// Draw a gear (filled when on, outlined when off) instead of a box.
     var gear = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.textScale) private var scale
 
     func makeBody(configuration: Configuration) -> some View {
         Button {
@@ -79,9 +80,9 @@ struct ColoredCheckboxStyle: ToggleStyle {
             HStack(spacing: 7) {
                 if gear {
                     Image(systemName: configuration.isOn ? "gearshape.fill" : "gearshape")
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(size: 13, weight: .medium)
                         .foregroundStyle(configuration.isOn ? color : Color.secondary)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 14 * scale, height: 14 * scale)
                 } else {
                     RoundedRectangle(cornerRadius: 3.5)
                         .fill(configuration.isOn ? color : Color.clear)
@@ -92,11 +93,11 @@ struct ColoredCheckboxStyle: ToggleStyle {
                         .overlay {
                             if configuration.isOn {
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 9, weight: .bold))
+                                    .scaledFont(size: 9, weight: .bold)
                                     .foregroundStyle(.white)
                             }
                         }
-                        .frame(width: 14, height: 14)
+                        .frame(width: 14 * scale, height: 14 * scale)
                 }
                 configuration.label
                 Spacer(minLength: 0)
@@ -147,7 +148,7 @@ struct IssueView: View {
     var body: some View {
         Section {
             Text(text)
-                .font(.caption)
+                .scaledFont(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open System Settings") {
@@ -155,7 +156,7 @@ struct IssueView: View {
                     NSWorkspace.shared.open(url)
                 }
             }
-            .font(.caption)
+            .scaledFont(.caption)
         }
     }
 }
