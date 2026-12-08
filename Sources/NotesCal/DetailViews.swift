@@ -316,38 +316,51 @@ private struct PriorityMenu: View {
     var body: some View {
         Menu {
             ForEach(NotePriority.allCases) { p in
-                Button {
-                    store.setPriority(p, for: item)
-                } label: {
-                    HStack {
-                        PriorityDot(priority: p)
+                // A Toggle gets the menu's native checkmark for the current one.
+                Toggle(isOn: Binding(
+                    get: { current == p },
+                    set: { _ in store.setPriority(p, for: item) }
+                )) {
+                    Label {
                         Text(p.title)
-                        if current == p {
-                            Spacer()
-                            Image(systemName: "checkmark")
-                        }
+                    } icon: {
+                        PriorityDot(priority: p)
                     }
                 }
             }
         } label: {
-            HStack(spacing: 6) {
-                if let current {
-                    PriorityDot(priority: current)
+            if let current {
+                Label {
                     Text(current.title)
-                } else {
-                    Text("Priority")
+                } icon: {
+                    PriorityDot(priority: current)
                 }
+                .labelStyle(.titleAndIcon)
+            } else {
+                Text("Priority")
             }
         }
         .glassButtonStyle()
     }
 }
 
+/// The priority's colored dot as a non-template image: menus are native
+/// NSMenus, which drop SwiftUI shapes and recolor template symbols.
 private struct PriorityDot: View {
     let priority: NotePriority
 
     var body: some View {
-        Circle().fill(priority.color).frame(width: 10, height: 10)
+        Image(nsImage: Self.image(NSColor(priority.color)))
+    }
+
+    static func image(_ color: NSColor) -> NSImage {
+        let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }
 
