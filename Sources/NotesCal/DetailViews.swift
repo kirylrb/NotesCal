@@ -50,15 +50,26 @@ struct RelatedList: View {
 
 // MARK: - Shared detail pieces
 
-/// Scrolling page that every detail view uses.
-private struct DetailPage<Content: View>: View {
+/// Page that every detail view uses: its action buttons in a bar at the top,
+/// which stays put, over the scrolling content.
+private struct DetailPage<Actions: View, Content: View>: View {
+    @ViewBuilder let actions: Actions
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) { content }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: 0) {
+            actions
+                // Leading, and never wider than the column: the bar mustn't
+                // push the column wider than the window leaves it.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 }
@@ -127,16 +138,32 @@ private struct DetailActions<Extras: View>: View {
     }
 
     var body: some View {
+        // Full labels when they fit; otherwise icons only (with help tags),
+        // except Open and Priority, so the bar fits the narrowest column.
+        ViewThatFits(in: .horizontal) {
+            row
+            row.labelStyle(.iconOnly).menuIndicator(.hidden)
+        }
+    }
+
+    private var row: some View {
         HStack {
             openButton
             extras
             priorityMenu
             ConvertMenu(item: item)
-            Button("Delete", role: .destructive) {
+            Spacer(minLength: 0)
+            Button(role: .destructive) {
                 store.requestDelete(item)
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
             .glassButtonStyle()
+            .help("Delete")
         }
+        // Buttons keep their full size rather than truncating, so ViewThatFits
+        // sees the real width and switches to icons instead.
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// "Open in Calendar/Reminders/Notes": the prominent button.
@@ -190,6 +217,16 @@ struct EventDetail: View {
 
     var body: some View {
         DetailPage {
+            DetailActions(item: item) {
+                Button {
+                    Task { await store.createNote(for: item) }
+                } label: {
+                    Label("New note for this event", systemImage: "note.text.badge.plus")
+                }
+                .glassButtonStyle()
+                .help("New note for this event")
+            }
+        } content: {
             ContainerHeader(item: item)
             Text(item.title).scaledFont(.largeTitle, weight: .bold)
             Label(whenText, systemImage: "clock")
@@ -205,13 +242,6 @@ struct EventDetail: View {
 
             Divider()
             RelatedList(title: "Related notes", items: store.relatedNotes(for: item))
-
-            DetailActions(item: item) {
-                Button("New note for this event") {
-                    Task { await store.createNote(for: item) }
-                }
-                .glassButtonStyle()
-            }
         }
     }
 }
@@ -226,15 +256,14 @@ struct ReminderDetail: View {
 
     var body: some View {
         DetailPage {
+            DetailActions(item: item)
+        } content: {
             ContainerHeader(item: item)
             Text(item.title).scaledFont(.largeTitle, weight: .bold)
                 .strikethrough(item.isCompleted)
             Label("Due " + dueText, systemImage: "bell")
             if item.isCompleted { DoneLabel() }
             LinkAndNotes(item: item)
-
-            Divider()
-            DetailActions(item: item)
         }
     }
 }
@@ -249,6 +278,19 @@ struct NoteDetail: View {
 
     var body: some View {
         DetailPage {
+            DetailActions(item: item) {
+                Button {
+                    store.toggleNoteCompleted(item)
+                } label: {
+                    Label(
+                        isCompleted ? "Mark incomplete" : "Mark done",
+                        systemImage: isCompleted ? "circle" : "checkmark.circle"
+                    )
+                }
+                .glassButtonStyle()
+                .help(isCompleted ? "Mark incomplete" : "Mark done")
+            }
+        } content: {
             Label(item.container, systemImage: "folder").foregroundStyle(.secondary)
             Text(item.title).scaledFont(.largeTitle, weight: .bold)
             if let real = item.originalDate {
@@ -287,18 +329,6 @@ struct NoteDetail: View {
 
             Divider()
             RelatedList(title: "Related events", items: store.relatedEvents(for: item))
-
-            DetailActions(item: item) {
-                Button {
-                    store.toggleNoteCompleted(item)
-                } label: {
-                    Label(
-                        isCompleted ? "Mark incomplete" : "Mark done",
-                        systemImage: isCompleted ? "circle" : "checkmark.circle"
-                    )
-                }
-                .glassButtonStyle()
-            }
         }
         .task(id: "\(item.id)-\(store.contentRevision)") {
             await loader.load(item, using: store)
