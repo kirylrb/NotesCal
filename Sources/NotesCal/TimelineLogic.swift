@@ -28,15 +28,14 @@ enum TimelineLogic {
 
     // MARK: - Grouping and order
 
-    /// Within a day: notes by priority among themselves, then all-day first, then by time.
+    /// Within a day: grouped by priority first (Do first, Schedule, Delegate,
+    /// Avoid), whatever the kind; then all-day first, then by time.
     static func precedes(
         _ a: TimelineItem, _ b: TimelineItem, priority: (TimelineItem) -> NotePriority
     ) -> Bool {
-        if a.kind == .note && b.kind == .note {
-            let pa = priority(a).rawValue
-            let pb = priority(b).rawValue
-            if pa != pb { return pa < pb }
-        }
+        let pa = priority(a).rawValue
+        let pb = priority(b).rawValue
+        if pa != pb { return pa < pb }
         if a.isAllDay != b.isAllDay { return a.isAllDay }
         return a.date < b.date
     }

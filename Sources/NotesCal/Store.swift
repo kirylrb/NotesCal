@@ -387,7 +387,7 @@ final class Store: ObservableObject {
             today: Date(),
             includeEmptyToday: search.isEmpty,
             calendar: .current,
-            priority: notePriority(for:)
+            priority: timelinePriority(for:)
         )
     }
 
@@ -644,6 +644,17 @@ final class Store: ObservableObject {
             return p
         }
         return .schedule
+    }
+
+    /// The priority the timeline groups an item under. Events outside the
+    /// priority calendars and reminders (which have none here) count as
+    /// Schedule, the same default notes have.
+    func timelinePriority(for item: TimelineItem) -> NotePriority {
+        switch item.kind {
+        case .note: return notePriority(for: item)
+        case .event: return eventPriority(for: item) ?? .schedule
+        case .reminder: return .schedule
+        }
     }
 
     /// An event's priority: the priority calendar it's in, if any.

@@ -62,7 +62,7 @@ Want to give NotesCal to a friend? See [Running it on another Mac](#running-it-o
 
 ### The timeline
 
-- **One list, grouped by day:** events at their start time, reminders on their due date, notes on the day you last edited them.
+- **One list, grouped by day:** events at their start time, reminders on their due date, notes on the day you last edited them. Within a day, items are grouped by priority (Do first, Schedule, Delegate, Avoid), then all-day items come first, then the rest by time. Reminders, and events outside the priority calendars, count as Schedule.
 - **Today stands out** with a soft highlight, and the list scrolls to it.
 - **Date ranges:** today, a week or month either side, past or next 30 days, this year, all time and more.
 - **Search** across titles, places, calendar and folder names, and the notes attached to events and reminders.

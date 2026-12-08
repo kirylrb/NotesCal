@@ -105,6 +105,26 @@ struct SectionTests {
         #expect(sections.first?.items.map(\.id) == ["first", "avoid"])
     }
 
+    @Test func priorityGroupsAllKindsBeforeAllDayAndTime() {
+        let priorities: [String: NotePriority] = [
+            "avoid-event": .avoid, "first-note": .doFirst, "delegate-reminder": .delegate,
+        ]
+        let items = [
+            item("all-day", .event, date(2026, 12, 3), allDay: true),
+            item("avoid-event", .event, date(2026, 12, 3, 7)),
+            item("delegate-reminder", .reminder, date(2026, 12, 3, 9)),
+            item("first-note", .note, date(2026, 12, 3, 20)),
+            item("schedule-morning", .reminder, date(2026, 12, 3, 8)),
+        ]
+        let sections = TimelineLogic.daySections(
+            items, window: window, today: now, includeEmptyToday: false,
+            calendar: cal, priority: { priorities[$0.id] ?? .schedule }
+        )
+        #expect(sections.first?.items.map(\.id) == [
+            "first-note", "all-day", "schedule-morning", "delegate-reminder", "avoid-event",
+        ])
+    }
+
     @Test func emptyTodayOnlyWhenAskedAndInWindow() {
         let withToday = TimelineLogic.daySections(
             [], window: window, today: now, includeEmptyToday: true,
