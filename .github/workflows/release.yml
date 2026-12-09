@@ -1,0 +1,27 @@
+# Publishes a GitHub release with build/NotesCal.zip (Apple silicon + Intel,
+# ad hoc signed) when a version tag is pushed: git tag v1.0.0 && git push origin v1.0.0
+# install.sh downloads the zip from the latest release.
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Same image as swift.yml: it has the macOS 27 SDK.
+    runs-on: xcode-27
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Select Xcode 27.2
+      run: sudo xcode-select -s /Applications/Xcode_27.2.app
+    - name: Build universal app and zip
+      run: ./build.sh --dist
+    - name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create "$GITHUB_REF_NAME" build/NotesCal.zip --title "NotesCal ${GITHUB_REF_NAME#v}" --generate-notes

@@ -18,7 +18,21 @@ NotesCal is a small Mac app that puts your Apple Calendar events, Reminders and 
 
 ## Installation
 
-NotesCal isn't in the App Store, so you build it once on your Mac. It takes a few minutes and you only need the Terminal app. You need **macOS 14 Sonoma (14.7.6) or later** on an Apple silicon Mac.
+You need **macOS 14 Sonoma (14.7.6) or later**, on an Apple silicon or Intel Mac.
+
+Open **Terminal** and paste this line:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kirylrb/NotesCal/main/install.sh | bash
+```
+
+It downloads the latest release into **Applications** and opens it. Run the same line again to update.
+
+NotesCal isn't signed with a paid Apple developer certificate. macOS blocks such apps when a browser downloads them, but not when the Terminal does, so this way it opens with no warnings. [`install.sh`](install.sh) is short; read it first if you like.
+
+### Or build it yourself
+
+It takes a few minutes and you only need the Terminal app.
 
 1. **Install Apple's developer tools** (free). Open **Terminal** and run:
 
@@ -119,18 +133,20 @@ Everything stays on your Mac. NotesCal reads and changes your calendar, reminder
 
 A copy you built yourself is only trusted on your own Mac. To share it without a paid Apple Developer account, choose one of these:
 
-**Option A: build it on the other Mac (most reliable).** Follow the [installation steps](#installation) there.
+**Option A: the install line (easiest).** On the other Mac, paste the line from [Installation](#installation) into Terminal.
 
-**Option B: send the app itself.**
+**Option B: build it on the other Mac.** Follow [Or build it yourself](#or-build-it-yourself) there.
 
-1. Copy `build/NotesCal.app` (or a zip of it) to the other Mac.
-2. On that Mac, run this in Terminal so macOS stops blocking it:
+**Option C: send the app itself.**
+
+1. Run `./build.sh --dist` and send `build/NotesCal.zip`. It runs on Apple silicon and Intel Macs. Send the zip rather than the app: some cloud drives and chat apps break an app that isn't zipped.
+2. On that Mac, unzip it, type `xattr -cr ` (with the space) in Terminal, drag **NotesCal.app** into the Terminal window and press Return. Dragging fills in the path, quotes and all:
 
    ```bash
    xattr -cr /path/to/NotesCal.app
    ```
 
-3. The first time, **right-click the app → Open** and confirm. If macOS still blocks it, go to **System Settings → Privacy & Security**, find the message about NotesCal and click **Open Anyway**.
+3. Open the app. If macOS still blocks it, go to **System Settings → Privacy & Security**, find the message about NotesCal and click **Open Anyway** (it shows for about an hour after the blocked attempt). Right-click → Open no longer gets past the block on macOS 15 and later.
 
 After that it opens normally.
 
@@ -147,6 +163,8 @@ tccutil reset AppleEvents com.example.NotesCal
 ### Building
 
 - `./build.sh` builds a release version into `build/NotesCal.app`; `./build.sh --run` also opens it.
+- `./build.sh --dist` builds one app for Apple silicon and Intel and zips it into `build/NotesCal.zip`.
+- **Releases:** push a version tag (`git tag v1.0.0 && git push origin v1.0.0`). `.github/workflows/release.yml` builds `NotesCal.zip` and publishes a GitHub release with it; `install.sh` always installs the latest one.
 - The default signature is **ad hoc** (`codesign -s -`), so no Apple Developer account is needed. To sign with your own identity for notarized distribution:
 
   ```bash
@@ -194,4 +212,4 @@ The project is set up for direct distribution with full Notes support: App Sandb
 
 Before shipping a notarized build you still need a real bundle ID (it's `com.example.NotesCal` now), Developer ID signing, notarization, a privacy policy URL, and testing on the target macOS.
 
-**Why ad hoc isn't enough for other Macs:** Gatekeeper accepts an app from elsewhere only when it has a Developer ID signature and passed notarization, or when the user clears the quarantine flag (`xattr -cr`) and approves it once. Apple has no free notarization for ad hoc builds, hence the workarounds above.
+**Why ad hoc isn't enough for other Macs:** Gatekeeper accepts an app from elsewhere only when it has a Developer ID signature and passed notarization, or when the user clears the quarantine flag (`xattr -cr`) and approves it once. Apple has no free notarization for ad hoc builds, hence the workarounds above. `install.sh` works because Gatekeeper checks only files carrying the quarantine flag, which browsers and chat apps add and `curl` doesn't.

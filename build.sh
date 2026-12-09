@@ -10,19 +10,51 @@
 # Optional paid identity for notarized distribution:
 #   export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 #   ./build.sh
+#
+# Options:
+#   --run   open the app after building
+#   --dist  build for both Apple silicon and Intel and zip the app into
+#           build/NotesCal.zip, the file install.sh downloads from a release
 set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="build/NotesCal.app"
+ZIP="build/NotesCal.zip"
 IDENTITY="${CODESIGN_IDENTITY:--}"   # "-" = ad-hoc
+
+RUN=0 DIST=0
+for arg in "$@"; do
+    case "$arg" in
+        --run) RUN=1 ;;
+        --dist) DIST=1 ;;
+        *) echo "usage: ./build.sh [--run] [--dist]" >&2; exit 2 ;;
+    esac
+done
 
 # With only the Command Line Tools (no full Xcode), SwiftPM passes two library
 # search paths that don't exist and the linker warns about them. They're
 # harmless, so hide just those two lines; every other warning/error still shows.
-swift build -c release 2>&1 | {
-    grep -v -E "ld: warning: search path '/Library/Developer/CommandLineTools/Developer/(usr/lib|Library/Frameworks)' not found" || true
+build() {
+    swift build -c release "$@" 2>&1 | {
+        grep -v -E "ld: warning: search path '/Library/Developer/CommandLineTools/Developer/(usr/lib|Library/Frameworks)' not found" || true
+    }
 }
-BIN="$(swift build -c release --show-bin-path)/NotesCal"
+
+if [[ $DIST == 1 ]]; then
+    # One binary for both kinds of Mac. Each architecture gets its own build
+    # folder: SwiftPM puts both in the same output folder otherwise.
+    BIN="build/NotesCal-universal"
+    mkdir -p build
+    for arch in arm64 x86_64; do
+        build --triple "$arch-apple-macosx14.0" --scratch-path ".build/$arch"
+    done
+    lipo -create -output "$BIN" \
+        "$(swift build -c release --triple arm64-apple-macosx14.0 --scratch-path .build/arm64 --show-bin-path)/NotesCal" \
+        "$(swift build -c release --triple x86_64-apple-macosx14.0 --scratch-path .build/x86_64 --show-bin-path)/NotesCal"
+else
+    build
+    BIN="$(swift build -c release --show-bin-path)/NotesCal"
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -74,12 +106,18 @@ echo "  identity : $IDENTITY"
 if [[ "$IDENTITY" == "-" ]]; then
     echo
     echo "  Ad-hoc signature. This Mac can run it directly."
-    echo "  On any OTHER Mac the recipient must:"
-    echo "    1. xattr -cr NotesCal.app"
-    echo "    2. Right-click → Open  (or System Settings → Privacy & Security → Open Anyway)"
-    echo "  Full instructions: see README.md  →  “Run on another Mac (no Developer account)”"
+    echo "  Other Macs should install it with install.sh (see README → “Running it on another Mac”)."
 fi
 
-if [[ "${1:-}" == "--run" ]]; then
+if [[ $DIST == 1 ]]; then
+    # ditto keeps the bundle's permissions and signature intact; zip -r can't
+    # be trusted to.
+    rm -f "$ZIP"
+    ditto -c -k --keepParent "$APP" "$ZIP"
+    echo
+    echo "Packaged $ZIP ($(lipo -archs "$APP/Contents/MacOS/NotesCal"))"
+fi
+
+if [[ $RUN == 1 ]]; then
     open "$APP"
 fi
