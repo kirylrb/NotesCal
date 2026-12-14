@@ -49,7 +49,7 @@ build_from_source() {
     if ! xcrun --find swift >/dev/null 2>&1; then
         echo "Building NotesCal needs Apple's free Command Line Tools."
         echo "A window opens to install them: click Install, wait until it finishes,"
-        echo "then run this same line again."
+        echo "then run:  $INSTALL_LINE -s -- --source"
         xcode-select --install >/dev/null 2>&1 || true
         exit 1
     fi
@@ -80,28 +80,38 @@ quit_running_copy() {
     done
 }
 
-# Opens the app and waits a few seconds to see that it's running. When macOS
-# refuses it, says what to do next instead of leaving the user with a dialog.
-open_and_check() {
-    local path="$1" source="$2"
-    if open "$path" 2>/dev/null; then
-        for _ in {1..20}; do
-            is_running && return 0
-            sleep 0.5
-        done
-    fi
+# Opens the app and waits a few seconds to see that it's running.
+launches() {
+    open "$1" 2>/dev/null || return 1
+    for _ in {1..20}; do
+        is_running && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# Replaces any installed copy with $tmp/$APP and clears download marks (curl
+# doesn't add the quarantine flag, but something else might have).
+install_app() {
+    quit_running_copy
+    rm -rf "${dest:?}/$APP"
+    ditto "$tmp/$APP" "$dest/$APP"
+    xattr -cr "$dest/$APP" 2>/dev/null || true
+    echo "Installed NotesCal in $dest."
+}
+
+# The last resort needs the user: Gatekeeper's Open Anyway can't be clicked
+# from a script, and turning Gatekeeper off for the whole Mac would expose
+# every other app, so this script never does that.
+explain_open_anyway() {
     {
         echo
-        echo "NotesCal is installed in $path but didn't start."
-        echo "If macOS showed a message that it can't open or verify NotesCal:"
-        echo "  1. Click Done (not Move to Trash)."
+        echo "NotesCal is installed in $dest but macOS didn't let it start."
+        echo "  1. If a message about NotesCal is showing, click Done (not Move to Trash)."
         echo "  2. Open System Settings → Privacy & Security, scroll down to the"
         echo "     message about NotesCal and click Open Anyway, then enter your password."
-        if [[ $source == 0 ]]; then
-            echo "Or build it on this Mac instead, which macOS never blocks:"
-            echo "  $INSTALL_LINE -s -- --source"
-        fi
     } >&2
+    open "x-apple.systempreferences:com.apple.preference.security?General" 2>/dev/null || true
     exit 1
 }
 
@@ -123,31 +133,39 @@ main() {
         exit 1
     fi
 
-    local dest="/Applications"
+    # Global, not local: the helpers above use them, and the EXIT trap runs
+    # after main has returned.
+    dest="/Applications"
     if [[ ! -w "$dest" ]]; then
         dest="$HOME/Applications"
         mkdir -p "$dest"
     fi
-
-    # Global, not local: the EXIT trap runs after main has returned.
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
 
     if [[ $source == 1 ]]; then
         build_from_source
-    else
-        fetch_release
+        install_app
+        launches "$dest/$APP" || explain_open_anyway
+        return
     fi
 
-    quit_running_copy
-    rm -rf "${dest:?}/$APP"
-    ditto "$tmp/$APP" "$dest/$APP"
-    # curl doesn't add the quarantine flag; clear it and any other download
-    # marks anyway in case something did.
-    xattr -cr "$dest/$APP" 2>/dev/null || true
+    # Try every way that needs no clicks, from quickest to slowest.
+    fetch_release
+    install_app
+    launches "$dest/$APP" && return
 
-    echo "Installed NotesCal in $dest."
-    open_and_check "$dest/$APP" "$source"
+    echo "macOS didn't start the downloaded app. Signing it again on this Mac…"
+    codesign --force --deep --sign - --options runtime --preserve-metadata=entitlements \
+        "$dest/$APP" >/dev/null 2>&1 || true
+    xattr -cr "$dest/$APP" 2>/dev/null || true
+    launches "$dest/$APP" && return
+
+    echo "Still blocked. Building NotesCal on this Mac instead, which macOS never blocks…"
+    rm -rf "${tmp:?}/$APP"
+    build_from_source
+    install_app
+    launches "$dest/$APP" || explain_open_anyway
 }
 
 main "$@"
