@@ -5,18 +5,9 @@ import AppKit
 
 struct FocusTimerSettingsView: View {
     @EnvironmentObject var focusTimer: FocusTimer
-    @EnvironmentObject var store: Store
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Hide completed notes", isOn: $store.hideCompleted)
-            } header: {
-                Text("Timeline")
-            } footer: {
-                Text("Hides notes marked done from the Timeline.")
-            }
-
             Section {
                 Picker("Duration", selection: $focusTimer.durationMinutes) {
                     ForEach(FocusTimer.durationOptions, id: \.self) { minutes in

@@ -45,7 +45,6 @@ struct NotesCalApp: App {
         Settings {
             FocusTimerSettingsView()
                 .environmentObject(focusTimer)
-                .environmentObject(store)
                 .textScale(textAppearance)
         }
     }

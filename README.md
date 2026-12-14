@@ -82,7 +82,7 @@ Want to give NotesCal to a friend? See [Running it on another Mac](#running-it-o
 - **Date ranges:** today, a week or month either side, past or next 30 days, this year, all time and more.
 - **Search** across titles, places, calendar and folder names, and the notes attached to events and reminders.
 - **Filters in the sidebar:** switch any calendar, reminder list or notes folder on or off (smart folders included). Your choices are remembered when you quit.
-- **Hide completed** items to keep the list short.
+- **Hide completed** notes and reminders to keep the list short: switch **Completed** off under **Show** in the sidebar.
 
 ### Creating and changing things
 

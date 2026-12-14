@@ -88,7 +88,7 @@ final class Store: ObservableObject {
     @Published var notePriorities = Store.defaults.value(forKey: Keys.priorities, default: [String: Int]()) {
         didSet { Store.defaults.set(notePriorities, forKey: Keys.priorities) }
     }
-    /// When true, completed notes are filtered out of the timeline and All notes lists.
+    /// Sidebar "Show → Completed" switch (inverted): hides notes marked done and checked-off reminders.
     @Published var hideCompleted = Store.defaults.value(forKey: Keys.hideCompleted, default: true) {
         didSet { Store.defaults.set(hideCompleted, forKey: Keys.hideCompleted) }
     }

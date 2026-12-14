@@ -47,6 +47,16 @@ struct SidebarView: View {
                 ForEach(store.noteSources) { SourceToggle(source: $0) }
                     .disabled(store.hideNotesInTimeline)
             }
+            // Completed notes and checked-off reminders; off by default to keep
+            // the timeline short.
+            Section("Show") {
+                Toggle("Completed", isOn: Binding(
+                    get: { !store.hideCompleted },
+                    set: { store.hideCompleted = !$0 }
+                ))
+                .toggleStyle(ColoredCheckboxStyle(color: .gray))
+                .help("Show notes marked done and checked-off reminders")
+            }
         }
         .listStyle(.sidebar)
     }
