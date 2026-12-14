@@ -133,7 +133,7 @@ Everything stays on your Mac. NotesCal reads and changes your calendar, reminder
 
 A copy you built yourself is only trusted on your own Mac. You don't need a paid Apple Developer account to share it; try these in order on the other Mac:
 
-**1. The install line (easiest).** Paste the line from [Installation](#installation) into Terminal. Files the Terminal downloads aren't marked as downloaded, so macOS doesn't block them. If the app still doesn't start, the script signs it again on that Mac, and if that fails too it builds NotesCal there from the source code (option 2) by itself. Only when all of that fails does it open **Privacy & Security** for you to click **Open Anyway**.
+**1. The install line (easiest).** Paste the line from [Installation](#installation) into Terminal. Files the Terminal downloads aren't marked as downloaded, so macOS doesn't block them. If the app still doesn't start, the script signs it again on that Mac, and if that fails too it builds NotesCal there from the source code (option 2) by itself. Only when all of that fails does it open **Privacy & Security** for you to click **Open Anyway**; press Return in Terminal afterwards and it starts NotesCal for you.
 
 **2. Build it on that Mac.** macOS never blocks an app built on the Mac it runs on. This line installs Apple's free developer tools if they're missing (run it again once they're installed), then downloads the source, builds it and installs it:
 

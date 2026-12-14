@@ -80,10 +80,11 @@ quit_running_copy() {
     done
 }
 
-# Opens the app and waits a few seconds to see that it's running.
+# Opens the app and waits to see that it's running: 10 seconds, or as many
+# half-second checks as the second argument says.
 launches() {
     open "$1" 2>/dev/null || return 1
-    for _ in {1..20}; do
+    for (( i = 0; i < ${2:-20}; i++ )); do
         is_running && return 0
         sleep 0.5
     done
@@ -102,16 +103,34 @@ install_app() {
 
 # The last resort needs the user: Gatekeeper's Open Anyway can't be clicked
 # from a script, and turning Gatekeeper off for the whole Mac would expose
-# every other app, so this script never does that.
+# every other app, so this script never does that. It opens the right pane
+# and, when there's a terminal to ask in, waits there and starts NotesCal
+# itself, so the user doesn't have to find the app afterwards.
 explain_open_anyway() {
     {
         echo
         echo "NotesCal is installed in $dest but macOS didn't let it start."
         echo "  1. If a message about NotesCal is showing, click Done (not Move to Trash)."
-        echo "  2. Open System Settings → Privacy & Security, scroll down to the"
-        echo "     message about NotesCal and click Open Anyway, then enter your password."
+        echo "  2. In System Settings → Privacy & Security (opening now), scroll down to"
+        echo "     the message about NotesCal, click Open Anyway and enter your password."
     } >&2
     open "x-apple.systempreferences:com.apple.preference.security?General" 2>/dev/null || true
+
+    # stdin is this script when it's piped from curl, so ask on the terminal.
+    # No terminal (run from another program): the steps above are all we can do.
+    if ! { exec 3</dev/tty; } 2>/dev/null; then
+        exit 1
+    fi
+    echo "  3. Come back here and press Return; NotesCal then starts, and macOS asks"
+    echo "     once more: click Open."
+    read -r -u 3 _ || exit 1
+    exec 3<&-
+    # A minute, as the user still has to click Open in macOS's question.
+    if launches "$dest/$APP" 120; then
+        echo "NotesCal is running."
+        return 0
+    fi
+    echo "NotesCal still didn't start. Open it from $dest once you've clicked Open Anyway." >&2
     exit 1
 }
 
