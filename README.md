@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/kirylrb/NotesCal/main/install.sh | 
 
 It downloads the latest release into **Applications** and opens it. Run the same line again to update.
 
-NotesCal isn't signed with a paid Apple developer certificate. macOS blocks such apps when a browser downloads them, but not when the Terminal does, so this way it opens with no warnings. [`install.sh`](install.sh) is short; read it first if you like.
+NotesCal isn't signed with a paid Apple developer certificate. macOS blocks such apps when a browser downloads them, but not when the Terminal does, so this way it opens with no warnings. [`install.sh`](install.sh) is short; read it first if you like. If NotesCal still won't open, see [Running it on another Mac](#running-it-on-another-mac).
 
 ### Or build it yourself
 
@@ -131,24 +131,32 @@ Everything stays on your Mac. NotesCal reads and changes your calendar, reminder
 
 ## Running it on another Mac
 
-A copy you built yourself is only trusted on your own Mac. To share it without a paid Apple Developer account, choose one of these:
+A copy you built yourself is only trusted on your own Mac. You don't need a paid Apple Developer account to share it; try these in order on the other Mac:
 
-**Option A: the install line (easiest).** On the other Mac, paste the line from [Installation](#installation) into Terminal.
+**1. The install line (easiest).** Paste the line from [Installation](#installation) into Terminal. Files the Terminal downloads aren't marked as downloaded, so macOS doesn't block them.
 
-**Option B: build it on the other Mac.** Follow [Or build it yourself](#or-build-it-yourself) there.
+**2. Build it on that Mac.** macOS never blocks an app built on the Mac it runs on. This line installs Apple's free developer tools if they're missing (run it again once they're installed), then downloads the source, builds it and installs it:
 
-**Option C: send the app itself.**
+```bash
+curl -fsSL https://raw.githubusercontent.com/kirylrb/NotesCal/main/install.sh | bash -s -- --source
+```
+
+**3. Send the app itself** (if they'd rather not use the install line):
 
 1. Run `./build.sh --dist` and send `build/NotesCal.zip`. It runs on Apple silicon and Intel Macs. Send the zip rather than the app: some cloud drives and chat apps break an app that isn't zipped.
-2. On that Mac, unzip it, type `xattr -cr ` (with the space) in Terminal, drag **NotesCal.app** into the Terminal window and press Return. Dragging fills in the path, quotes and all:
+2. On that Mac, unzip it and move **NotesCal.app** to **Applications** first. Then type `xattr -cr ` (with the space) in Terminal, drag **NotesCal.app** from Applications into the Terminal window and press Return. Dragging fills in the path, quotes and all:
 
    ```bash
-   xattr -cr /path/to/NotesCal.app
+   xattr -cr /Applications/NotesCal.app
    ```
 
-3. Open the app. If macOS still blocks it, go to **System Settings → Privacy & Security**, find the message about NotesCal and click **Open Anyway** (it shows for about an hour after the blocked attempt). Right-click → Open no longer gets past the block on macOS 15 and later.
+3. Open the app.
 
-After that it opens normally.
+**If macOS still says it can't open NotesCal:**
+
+- *"Apple could not verify NotesCal is free of malware"* or *"can't be opened because it is from an unidentified developer"*: click **Done** (not Move to Trash), open **System Settings → Privacy & Security**, scroll down to the message about NotesCal and click **Open Anyway**, then enter your password. The button shows for about an hour after the blocked attempt. Right-click → Open no longer gets past the block on macOS 15 and later.
+- *"NotesCal is damaged and can't be opened"*: the download was changed on the way, or still carries the download mark. Run the `xattr -cr` line from step 3.2, or use option 2.
+- *Nothing happens, or it quits at once*: check that the Mac has macOS 14 or later (Apple menu → About This Mac), then use option 2.
 
 **Resetting the Notes permission.** If NotesCal stops being able to read Notes, reset its permission and allow it again when asked:
 

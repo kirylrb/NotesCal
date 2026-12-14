@@ -4,8 +4,8 @@
 # real app bundle with Info.plist + proper codesign.
 #
 # Default: ad-hoc signature (no Apple Developer account required).
-# Works on the build machine. On other Macs the recipient must clear the
-# quarantine flag and use “Open Anyway” — see README “Run on another Mac”.
+# Works on the build machine. Other Macs install it with install.sh (which can
+# also build it there with --source) — see README “Running it on another Mac”.
 #
 # Optional paid identity for notarized distribution:
 #   export CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
