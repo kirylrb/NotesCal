@@ -693,7 +693,13 @@ final class Store: ObservableObject {
             switch target {
             case .event:
                 guard await hasCalendarAccess() else { return }
-                newID = try calendarService.createEvent(from: content).id
+                // No calendar named like the source: the priority calendar
+                // for its priority (Schedule when it has none), not whichever
+                // calendar is the system default.
+                let priority = ItemConversion.notePriority(forReminderPriority: content.reminderPriority)
+                newID = try calendarService.createEvent(
+                    from: content, fallbackIdentifier: try? priorityCalendarID(priority)
+                ).id
             case .reminder:
                 guard await hasReminderAccess() else { return }
                 newID = TimelineItem.reminderID(try calendarService.createReminder(from: content))
@@ -1052,18 +1058,21 @@ final class Store: ObservableObject {
     // MARK: - Create / delete
 
     /// New Event: an hour-long "New Event" from the next half hour in the
-    /// default calendar, opened in Calendar to fill in there (EventKit can't
-    /// open Calendar's own new-event editor).
+    /// Schedule calendar (the default priority), opened in Calendar to fill in
+    /// there (EventKit can't open Calendar's own new-event editor).
     func newEventInCalendar() {
         Task {
             var created: TimelineItem?
             await applyChange(to: .event) {
                 guard await hasCalendarAccess() else { throw CalendarEditError.noCalendar }
                 let start = ItemConversion.nextHalfHour(after: Date())
-                let event = try calendarService.createEvent(from: ConvertedContent(
-                    title: "New Event", start: start, end: nil, isAllDay: false,
-                    containerName: "", sourceKind: .event
-                ))
+                let event = try calendarService.createEvent(
+                    from: ConvertedContent(
+                        title: "New Event", start: start, end: nil, isAllDay: false,
+                        containerName: "", sourceKind: .event
+                    ),
+                    fallbackIdentifier: try? priorityCalendarID(.schedule)
+                )
                 openInCalendar(event)
                 created = event
             }

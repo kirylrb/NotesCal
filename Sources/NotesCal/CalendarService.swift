@@ -90,12 +90,15 @@ final class CalendarService {
 
     /// Creates an event (with its text, time, location, link, alarms and repeat
     /// rules) in the calendar with `calendarIdentifier`, else the writable
-    /// calendar named like the content's source, else the default calendar.
+    /// calendar named like the content's source, else the calendar with
+    /// `fallbackIdentifier`, else the default calendar.
     @discardableResult
-    func createEvent(from c: ConvertedContent, calendarIdentifier: String? = nil) throws -> TimelineItem {
+    func createEvent(
+        from c: ConvertedContent, calendarIdentifier: String? = nil, fallbackIdentifier: String? = nil
+    ) throws -> TimelineItem {
         guard let calendar = writableCalendar(
             for: .event, identifier: calendarIdentifier, named: c.containerName,
-            fallback: store.defaultCalendarForNewEvents
+            fallback: fallbackIdentifier.flatMap(store.calendar(withIdentifier:)) ?? store.defaultCalendarForNewEvents
         ) else { throw CalendarEditError.noCalendar }
 
         let event = EKEvent(eventStore: store)
