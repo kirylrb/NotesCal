@@ -1,13 +1,25 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Settings (Focus timer)
+// MARK: - Settings
 
-struct FocusTimerSettingsView: View {
+struct SettingsView: View {
     @EnvironmentObject var focusTimer: FocusTimer
+    @EnvironmentObject var store: Store
 
     var body: some View {
         Form {
+            Section {
+                Picker("Check Notes for changes", selection: $store.updateInterval) {
+                    ForEach(Store.UpdateInterval.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("Calendar and Reminders update as soon as they change. Checks pause while NotesCal is hidden or covered and catch up when you come back. Refresh (⌘R) checks now.")
+            }
+
             Section {
                 Picker("Duration", selection: $focusTimer.durationMinutes) {
                     ForEach(FocusTimer.durationOptions, id: \.self) { minutes in
@@ -54,4 +66,3 @@ struct FocusTimerSettingsView: View {
         .padding()
     }
 }
-

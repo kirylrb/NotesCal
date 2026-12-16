@@ -219,6 +219,17 @@ struct DoneTests {
         #expect(!item("note", .note, date(2026, 12, 1)).hasEnded(at: now))
         #expect(!item("reminder", .reminder, date(2026, 12, 1)).hasEnded(at: now))
     }
+
+    @Test func clockWakesAtTheSoonestEventEnd() {
+        let ends = [date(2026, 12, 5, 9), date(2026, 12, 5, 17), date(2026, 12, 5, 13)]
+        #expect(TimelineLogic.nextClockChange(after: now, endDates: ends, calendar: cal) == date(2026, 12, 5, 13))
+    }
+
+    @Test func clockWakesAtMidnightWithNothingEnding() {
+        let ends = [date(2026, 12, 5, 9), date(2026, 12, 7, 10)]
+        #expect(TimelineLogic.nextClockChange(after: now, endDates: ends, calendar: cal) == date(2026, 12, 6))
+        #expect(TimelineLogic.nextClockChange(after: now, endDates: [], calendar: cal) == date(2026, 12, 6))
+    }
 }
 
 @Suite("Drag payloads")

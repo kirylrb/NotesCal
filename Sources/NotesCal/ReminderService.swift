@@ -5,6 +5,7 @@ import SwiftUI
 /// store serves both calendars and reminders.
 extension CalendarService {
     func requestReminderAccess() async -> Bool {
+        if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess { return true }
         do {
             return try await store.requestFullAccessToReminders()
         } catch {
@@ -15,10 +16,21 @@ extension CalendarService {
     /// Reminder lists for the sidebar (de-duplicated by title).
     func reminderSources() -> [SourceInfo] { sources(for: .reminder, keyPrefix: "rem:") }
 
-    /// Reminders (done or not) whose due date falls in the window.
-    /// Reminders without a due date have no place on the timeline and are skipped.
-    func reminders(from start: Date, to end: Date) async -> [TimelineItem] {
-        let predicate = store.predicateForReminders(in: nil)
+    /// Reminders whose due date falls in the window, done ones only with
+    /// `includeCompleted`. Reminders without a due date have no place on the
+    /// timeline and are skipped.
+    func reminders(from start: Date, to end: Date, includeCompleted: Bool) async -> [TimelineItem] {
+        // Without done ones, ask EventKit only for open reminders due around
+        // the window: years of checked-off reminders are never read. A day's
+        // margin on each side, as all-day due dates have no time zone; the
+        // exact window is applied below.
+        let predicate = includeCompleted
+            ? store.predicateForReminders(in: nil)
+            : store.predicateForIncompleteReminders(
+                withDueDateStarting: start.addingTimeInterval(-86_400),
+                ending: end.addingTimeInterval(86_400),
+                calendars: nil
+            )
         let all: [TimelineItem] = await withCheckedContinuation { cont in
             store.fetchReminders(matching: predicate) { reminders in
                 cont.resume(returning: (reminders ?? []).compactMap(Self.item(for:)))

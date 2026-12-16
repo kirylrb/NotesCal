@@ -28,7 +28,10 @@ enum CalendarEditError: LocalizedError {
 final class CalendarService {
     let store = EKEventStore()
 
+    /// Answers from the stored permission when it's already granted, so a
+    /// reload doesn't ask the system's privacy service again each time.
     func requestAccess() async -> Bool {
+        if EKEventStore.authorizationStatus(for: .event) == .fullAccess { return true }
         do {
             return try await store.requestFullAccessToEvents()
         } catch {

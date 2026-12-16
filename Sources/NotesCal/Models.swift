@@ -88,7 +88,7 @@ struct NoteRow: Hashable, Codable {
 
 /// Notes (each once, in its real folder) plus smart folder name → note ids.
 /// Codable so the last one can be shown at launch while Notes is read again.
-struct NotesSnapshot: Codable {
+struct NotesSnapshot: Codable, Equatable {
     var rows: [NoteRow]
     var smartFolders: [String: Set<String>]
 

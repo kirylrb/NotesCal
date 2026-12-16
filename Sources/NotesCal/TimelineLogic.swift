@@ -26,6 +26,14 @@ enum TimelineLogic {
         }
     }
 
+    /// When the timeline next changes by itself: the soonest end of an event
+    /// still running or to come (it turns done then), or else the next midnight.
+    static func nextClockChange(after now: Date, endDates: [Date], calendar cal: Calendar) -> Date {
+        let midnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))!
+        let soonestEnd = endDates.lazy.filter { $0 > now }.min()
+        return min(soonestEnd ?? midnight, midnight)
+    }
+
     // MARK: - Grouping and order
 
     /// Within a day: grouped by priority first (Do first, Schedule, Delegate,

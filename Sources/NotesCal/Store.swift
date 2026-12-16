@@ -53,28 +53,64 @@ final class Store: ObservableObject {
         }
     }
 
-    @Published var events: [TimelineItem] = []
-    @Published var notes: [TimelineItem] = []
-    @Published var reminders: [TimelineItem] = []
+    /// How often NotesCal reads the notes list from Notes again. Calendar and
+    /// Reminders need no polling: EventKit says when they change.
+    enum UpdateInterval: Int, CaseIterable, Identifiable {
+        case manual = 0
+        case oneMinute = 1
+        case fiveMinutes = 5
+        case fifteenMinutes = 15
+        case thirtyMinutes = 30
+        case hour = 60
+        var id: Int { rawValue }
+
+        var title: String {
+            switch self {
+            case .manual: return "Manually"
+            case .oneMinute: return "Every minute"
+            case .hour: return "Every hour"
+            default: return "Every \(rawValue) minutes"
+            }
+        }
+
+        var seconds: Double? { self == .manual ? nil : Double(rawValue * 60) }
+    }
+
+    // Everything the timeline is built from calls `timelineChanged()` when it
+    // changes, so `sections` is rebuilt only then and not on every redraw.
+    @Published var events: [TimelineItem] = [] {
+        didSet { timelineChanged(); scheduleClockTick() }
+    }
+    @Published var notes: [TimelineItem] = [] {
+        didSet { timelineChanged() }
+    }
+    @Published var reminders: [TimelineItem] = [] {
+        didSet { timelineChanged() }
+    }
     /// Notes smart folder name → ids of the notes it currently shows.
-    @Published var smartFolders: [String: Set<String>] = [:]
+    @Published var smartFolders: [String: Set<String>] = [:] {
+        didSet { timelineChanged() }
+    }
     @Published var calendarSources: [SourceInfo] = []
     @Published var reminderSources: [SourceInfo] = []
     @Published var selection: String?
-    @Published var search = ""
+    @Published var search = "" {
+        didSet { timelineChanged() }
+    }
     /// Timeline date range; remembered between launches.
     @Published var range: Range = Store.defaults.string(forKey: Keys.range)
         .flatMap(Range.init(rawValue:)) ?? .month {
         didSet {
             guard oldValue != range else { return }
             Store.defaults.set(range.rawValue, forKey: Keys.range)
+            timelineChanged()
             Task { await loadEvents() }
         }
     }
     /// Keys like "cal:Work" / "rem:Groceries" / "folder:Notes" that the user
     /// switched off, kept between launches.
     @Published var hidden = Set(Store.defaults.value(forKey: Keys.hidden, default: [String]())) {
-        didSet { Store.defaults.set(hidden.sorted(), forKey: Keys.hidden) }
+        didSet { Store.defaults.set(hidden.sorted(), forKey: Keys.hidden); timelineChanged() }
     }
     @Published var calendarIssue: String?
     @Published var notesIssue: String?
@@ -82,19 +118,41 @@ final class Store: ObservableObject {
     @Published var isLoading = false
     /// Note sourceIDs the user marked done (local todo state, not in Notes.app).
     @Published var completedNoteIDs = Set(Store.defaults.value(forKey: Keys.completed, default: [String]())) {
-        didSet { Store.defaults.set(Array(completedNoteIDs), forKey: Keys.completed) }
+        didSet { Store.defaults.set(Array(completedNoteIDs), forKey: Keys.completed); timelineChanged() }
     }
     /// Note sourceID → priority raw value (local; not written into Notes.app).
     @Published var notePriorities = Store.defaults.value(forKey: Keys.priorities, default: [String: Int]()) {
-        didSet { Store.defaults.set(notePriorities, forKey: Keys.priorities) }
+        didSet { Store.defaults.set(notePriorities, forKey: Keys.priorities); timelineChanged() }
     }
-    /// Sidebar "Show → Completed" switch (inverted): hides notes marked done and checked-off reminders.
+    /// Sidebar "Show → Completed" switch (inverted): hides every done item,
+    /// see `isDone`. Checked-off reminders aren't even fetched while it's on.
     @Published var hideCompleted = Store.defaults.value(forKey: Keys.hideCompleted, default: true) {
-        didSet { Store.defaults.set(hideCompleted, forKey: Keys.hideCompleted) }
+        didSet {
+            guard oldValue != hideCompleted else { return }
+            Store.defaults.set(hideCompleted, forKey: Keys.hideCompleted)
+            timelineChanged()
+            Task { await loadReminders() }
+        }
     }
     /// Timeline only: hide all notes from the day list.
     @Published var hideNotesInTimeline = Store.defaults.value(forKey: Keys.hideNotesInTimeline, default: false) {
-        didSet { Store.defaults.set(hideNotesInTimeline, forKey: Keys.hideNotesInTimeline) }
+        didSet { Store.defaults.set(hideNotesInTimeline, forKey: Keys.hideNotesInTimeline); timelineChanged() }
+    }
+    /// Settings → Check Notes for changes.
+    @Published var updateInterval = UpdateInterval(
+        rawValue: Store.defaults.value(forKey: Keys.updateInterval, default: UpdateInterval.fiveMinutes.rawValue)
+    ) ?? .fiveMinutes {
+        didSet {
+            guard oldValue != updateInterval else { return }
+            Store.defaults.set(updateInterval.rawValue, forKey: Keys.updateInterval)
+            startPolling()
+        }
+    }
+    /// The time the timeline was last built for. It moves on only when
+    /// something on screen changes with time (an event ends, a new day starts),
+    /// see `scheduleClockTick`, instead of on a fixed timer.
+    @Published private(set) var now = Date() {
+        didSet { timelineChanged() }
     }
     /// Note sourceID → date (seconds since 1970) the user dragged the note to.
     /// Notes.app's modification date is read-only, so this lives in NotesCal only.
@@ -127,8 +185,25 @@ final class Store: ObservableObject {
 
     private let calendarService = CalendarService()
     private let notesService = NotesService()
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private var priorityCalendarsReady = false
+
+    // MARK: Update state
+
+    /// Built timeline and sidebar folder list; nil once an input changed.
+    private var sectionsCache: [DaySection]?
+    private var noteSourcesCache: [SourceInfo]?
+    /// Whether any NotesCal window shows on screen. While none does, changes
+    /// are only noted (`eventsStale`, `notesStale`) and read on return.
+    private var isVisible = true
+    private var eventsStale = false
+    private var notesStale = false
+    private var isFetchingNotes = false
+    /// The last list read from Notes, to skip redrawing and re-saving the same list.
+    private var lastNotesSnapshot: NotesSnapshot?
+    private var eventsReloadTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
+    private var clockTask: Task<Void, Never>?
 
     /// UserDefaults keys of the settings and local data kept between launches.
     private enum Keys {
@@ -143,6 +218,7 @@ final class Store: ObservableObject {
         static let eventNotes = "NotesCal.eventNoteIDs"
         static let noteSchedules = "NotesCal.noteSchedules"
         static let notesCache = "NotesCal.notesCache"
+        static let updateInterval = "NotesCal.updateInterval"
     }
 
     /// Note sourceID → identifier of the event it was turned into, so changing
@@ -164,24 +240,125 @@ final class Store: ObservableObject {
     }
 
     init() {
-        // Reload events whenever Calendar data changes anywhere on the system.
-        observer = NotificationCenter.default.addObserver(
-            forName: .EKEventStoreChanged, object: nil, queue: .main
+        guard !Self.isUITest else { return }
+        let center = NotificationCenter.default
+        // Calendar or Reminders changed anywhere on the system.
+        observers.append(center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.eventStoreChanged() }
+        })
+        // Shown, hidden, minimized, covered, screen locked or asleep.
+        observers.append(center.addObserver(
+            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in await self?.loadEvents() }
-        }
+            Task { @MainActor in
+                self?.visibilityChanged(NSApp.occlusionState.contains(.visible))
+            }
+        })
+        // Midnight, or the clock or time zone was changed.
+        observers.append(center.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.clockTicked() }
+        })
+        startPolling()
     }
 
     deinit {
-        if let observer {
-            NotificationCenter.default.removeObserver(observer)
+        observers.forEach(NotificationCenter.default.removeObserver)
+        eventsReloadTask?.cancel()
+        pollTask?.cancel()
+        clockTask?.cancel()
+    }
+
+    // MARK: - Keeping up to date
+
+    private func timelineChanged() {
+        sectionsCache = nil
+        noteSourcesCache = nil
+    }
+
+    /// Assigns only a different value: setting a @Published property redraws
+    /// every view that reads the store, even when the value is the same.
+    private func update<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<Store, T>, to value: T) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    /// EventKit sends several notifications for one change (and one for each
+    /// of our own saves), so wait for them to settle and reload once.
+    private func eventStoreChanged() {
+        guard isVisible else {
+            eventsStale = true
+            return
+        }
+        eventsReloadTask?.cancel()
+        eventsReloadTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await self?.loadEvents()
+        }
+    }
+
+    private func visibilityChanged(_ visible: Bool) {
+        isVisible = visible
+        guard visible else { return }
+        if eventsStale {
+            eventsStale = false
+            Task { await loadEvents() }
+        }
+        if notesStale {
+            notesStale = false
+            Task { await loadNotes() }
+        }
+    }
+
+    /// Reads Notes again every `updateInterval` while a window is on screen;
+    /// a check that falls while it's hidden is made when it shows again.
+    private func startPolling() {
+        pollTask?.cancel()
+        guard !Self.isUITest, let seconds = updateInterval.seconds else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                // The tolerance lets macOS wake for this together with other timers.
+                try? await Task.sleep(for: .seconds(seconds), tolerance: .seconds(seconds / 10))
+                guard !Task.isCancelled, let self else { return }
+                if !self.isVisible {
+                    self.notesStale = true
+                } else if !self.isFetchingNotes {
+                    await self.loadNotes()
+                }
+            }
+        }
+    }
+
+    /// Wakes once, when the next event on screen ends or the day changes,
+    /// rather than every minute.
+    private func scheduleClockTick() {
+        clockTask?.cancel()
+        let next = TimelineLogic.nextClockChange(
+            after: Date(), endDates: events.map { $0.endDate ?? $0.date }, calendar: .current
+        )
+        clockTask = Task { [weak self] in
+            let wait = max(1, next.timeIntervalSinceNow)
+            try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(min(30, wait / 20)))
+            guard !Task.isCancelled else { return }
+            self?.clockTicked()
+        }
+    }
+
+    private func clockTicked() {
+        let date = Date()
+        let newDay = !Calendar.current.isDate(now, inSameDayAs: date)
+        now = date
+        if newDay {
+            // The date window moved with the day.
+            Task { await loadEvents() }
+        } else {
+            scheduleClockTick()
         }
     }
 
     // MARK: - Loading
 
     var window: (start: Date, end: Date) {
-        TimelineLogic.window(for: range, today: Date(), calendar: .current)
+        TimelineLogic.window(for: range, today: now, calendar: .current)
     }
 
     func refresh() async {
@@ -261,7 +438,7 @@ final class Store: ObservableObject {
             events = []
             return
         }
-        calendarIssue = nil
+        update(\.calendarIssue, to: nil)
         if !priorityCalendarsReady {
             priorityCalendarsReady = true
             do {
@@ -270,9 +447,10 @@ final class Store: ObservableObject {
                 calendarIssue = "Couldn't create the priority calendars: " + error.localizedDescription
             }
         }
-        calendarSources = calendarService.sources()
+        update(\.calendarSources, to: calendarService.sources())
+        now = Date()
         let w = window
-        events = calendarService.events(from: w.start, to: w.end)
+        update(\.events, to: calendarService.events(from: w.start, to: w.end))
         await loadReminders()
     }
 
@@ -281,42 +459,57 @@ final class Store: ObservableObject {
     func loadReminders() async {
         guard !Self.isUITest else { return }
         guard await hasReminderAccess() else {
-            reminders = []
-            reminderSources = []
+            update(\.reminders, to: [])
+            update(\.reminderSources, to: [])
             return
         }
-        remindersIssue = nil
-        reminderSources = calendarService.reminderSources()
+        update(\.remindersIssue, to: nil)
+        update(\.reminderSources, to: calendarService.reminderSources())
         let w = window
-        reminders = await calendarService.reminders(from: w.start, to: w.end)
+        update(\.reminders, to: await calendarService.reminders(
+            from: w.start, to: w.end, includeCompleted: !hideCompleted
+        ))
     }
 
     /// Reads the notes list from Notes. At launch the list saved last time is
-    /// shown first, so notes appear before Notes answers.
+    /// shown first, so notes appear before Notes answers. An unchanged list is
+    /// neither redrawn nor saved again.
     func loadNotes() async {
         guard !Self.isUITest else { return }
         if notes.isEmpty, let cached = Store.defaults.decoded(NotesSnapshot.self, forKey: Keys.notesCache) {
             show(cached)
         }
+        isFetchingNotes = true
+        defer { isFetchingNotes = false }
         do {
             let snapshot = try await notesService.fetchNotes()
+            notesStale = false
+            update(\.notesIssue, to: nil)
+            guard snapshot != lastNotesSnapshot else { return }
             show(snapshot)
             Store.defaults.setEncoded(snapshot, forKey: Keys.notesCache)
-            notesIssue = nil
         } catch {
-            notesIssue = error.localizedDescription
+            update(\.notesIssue, to: error.localizedDescription)
         }
     }
 
     private func show(_ snapshot: NotesSnapshot) {
-        notes = snapshot.notes.map(applyingDateOverride)
-        smartFolders = snapshot.smartFolders
+        lastNotesSnapshot = snapshot
+        update(\.notes, to: snapshot.notes.map(applyingDateOverride))
+        update(\.smartFolders, to: snapshot.smartFolders)
     }
 
     // MARK: - Unified timeline
 
     /// Notes folders and smart folders together, by name (smart ones get a gear).
     var noteSources: [SourceInfo] {
+        if let cached = noteSourcesCache { return cached }
+        let sources = buildNoteSources()
+        noteSourcesCache = sources
+        return sources
+    }
+
+    private func buildNoteSources() -> [SourceInfo] {
         let folders = Set(notes.map(\.container)).map {
             SourceInfo(key: "folder:" + $0, name: $0, color: .notesFolder)
         }
@@ -335,60 +528,66 @@ final class Store: ObservableObject {
         )
     }
 
-    private func matchesSearch(_ item: TimelineItem) -> Bool {
-        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return true }
-        return [item.title, item.container, item.location ?? "", item.detailText ?? ""]
+    private static func matches(_ item: TimelineItem, query q: String) -> Bool {
+        [item.title, item.container, item.location ?? "", item.detailText ?? ""]
             .contains { $0.localizedCaseInsensitiveContains(q) }
     }
 
     /// Events in the current range from calendars that are switched on.
     private var visibleEvents: [TimelineItem] {
-        events.filter { !hidden.contains("cal:" + $0.container) }
+        events.filter { event in
+            !hidden.contains("cal:" + event.container) && !(hideCompleted && isDone(event, at: now))
+        }
     }
 
-    /// Notes in the date window that pass the folder, priority and completed filters.
+    /// Notes in the date window that pass the folder, priority and done filters.
     private var visibleNotes: [TimelineItem] {
         if hideNotesInTimeline { return [] }
         let w = window
+        // Notes shown by smart folders that are switched off, worked out once
+        // rather than for every note.
+        let hiddenBySmartFolders = smartFolders
+            .filter { hidden.contains("smart:" + $0.key) }
+            .reduce(into: Set<String>()) { $0.formUnion($1.value) }
         return notes.filter { note in
             guard note.date >= w.start && note.date < w.end else { return false }
             if hidden.contains("folder:" + note.container) { return false }
-            // A smart folder switched off hides the notes it shows.
-            if smartFolders.contains(where: { hidden.contains("smart:" + $0.key) && $0.value.contains(note.sourceID) }) {
-                return false
-            }
+            if hiddenBySmartFolders.contains(note.sourceID) { return false }
             // A priority calendar switched off also hides notes with that priority.
             if hidden.contains("cal:" + notePriority(for: note).title) { return false }
-            if hideCompleted && isNoteCompleted(note) { return false }
+            if hideCompleted && isDone(note) { return false }
             return true
         }
     }
 
-    /// Reminders from lists that are switched on (done ones follow "Hide completed").
+    /// Reminders from lists that are switched on, without done ones when those are hidden.
     private var visibleReminders: [TimelineItem] {
-        reminders.filter {
-            !hidden.contains("rem:" + $0.container) && !(hideCompleted && $0.isCompleted)
+        reminders.filter { reminder in
+            !hidden.contains("rem:" + reminder.container) && !(hideCompleted && isDone(reminder))
         }
     }
 
     /// Events, reminders and notes shown in the Timeline, after search.
     private var mixedVisibleItems: [TimelineItem] {
-        (visibleEvents + visibleReminders + visibleNotes)
-            .filter { matchesSearch($0) }
+        let items = visibleEvents + visibleReminders + visibleNotes
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty ? items : items.filter { Self.matches($0, query: q) }
     }
 
-
-    /// Day-grouped list for Timeline.
+    /// Day-grouped list for Timeline, built again only after something it
+    /// depends on changed (see `timelineChanged`).
     var sections: [DaySection] {
-        TimelineLogic.daySections(
+        if let cached = sectionsCache { return cached }
+        let built = TimelineLogic.daySections(
             mixedVisibleItems,
             window: window,
-            today: Date(),
+            today: now,
             includeEmptyToday: search.isEmpty,
             calendar: .current,
             priority: timelinePriority(for:)
         )
+        sectionsCache = built
+        return built
     }
 
     func item(withID id: String?) -> TimelineItem? {
@@ -632,7 +831,6 @@ final class Store: ObservableObject {
         } else {
             completedNoteIDs.remove(note.sourceID)
         }
-        objectWillChange.send()
     }
 
     func toggleNoteCompleted(_ note: TimelineItem) {
@@ -914,10 +1112,10 @@ final class Store: ObservableObject {
     }
 
     /// Notes marked done, checked-off reminders, and events that have ended.
-    func isDone(_ item: TimelineItem) -> Bool {
+    func isDone(_ item: TimelineItem, at date: Date = Date()) -> Bool {
         switch item.kind {
         case .note: return isNoteCompleted(item)
-        case .event: return item.hasEnded
+        case .event: return item.hasEnded(at: date)
         case .reminder: return item.isCompleted
         }
     }
